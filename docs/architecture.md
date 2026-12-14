@@ -104,6 +104,18 @@ Three rules the whole lab follows:
 
 ## Numerical notes
 
+**Invert by bisection on the forward function.** `core/fading.js` needs the inverse normal
+tail and the margin for a given availability. Both could be fitted directly; both are instead
+found by bisecting the function they invert. It is slower and it cannot drift away from the
+forward model, which on a tab whose entire job is reading numbers off a distribution is the
+trade worth making. Rayleigh is the exception: its inverse is exact and closed-form, so it is
+written out, and the bench checks the two agree.
+
+**Keep the exponent near zero.** The Rician density multiplies a very small exponential by a
+very large Bessel function. Written literally it overflows by K = 40; written through the
+scaled `i0e(x) = I₀(x)e^(−x)` with the +x folded back into the exponent, it stays finite
+everywhere the tab can reach. The same trick is why the lab can show outages down to 1e-12.
+
 **Fields add, powers do not.** `core/ground.js` sums the direct and reflected rays as complex
 amplitudes, because that interference is the entire content of the two-ray model. Anywhere two
 paths can reach the same receiver, the sum has to be done in field terms first and converted to
@@ -137,10 +149,14 @@ the distance and frequency sweeps this lab is full of.
   reason the link budget is one line. Where powers must actually be *combined* — noise sources,
   multipath components — use `addPowersDbm` in `core/num.js`, which converts to linear and back.
   Adding dB there would be wrong, and it is the easiest mistake to make in this subject.
-- **Feedline loss at the receiver is charged twice**, once against the signal and once into the
-  system noise figure, because everything after it sees a weaker signal against the same noise.
-  `linkbudget.budget()` does this, which is why moving a loss from one end to the other changes
-  the margin but not the received power. The Budget tab asks the student to notice it.
+- **Pick a reference plane and stay on it.** `linkbudget.budget()` works at the receiver's
+  input, where the cascade ends and where the waterfall's last bar sits. The receive feedline is
+  charged against the signal there, so it must not be charged against the noise as well — an
+  earlier version did both, and under-reported SNR by exactly the feedline loss. What the
+  feedline actually does to the noise is attenuate the external part of it along with the
+  signal: `noise.noiseFloor()` takes the loss and returns f_eff = (f_a − 1)/L + f_rx. The
+  consequence is worth a student's time: a dB of receive feedline costs a full dB on Wi-Fi and
+  nothing at all on AM broadcast. The independent audit checks both planes give the same SNR.
 - **External noise and receiver noise add as noise factors**, not in dB: `noise.noiseFloor()`
   sums the linear factors and subtracts the one kT₀B that both of them count. The same holds
   inside the receiver: `noise.chain()` evaluates Friis' formula in **noise temperature**, where
@@ -154,11 +170,52 @@ the distance and frequency sweeps this lab is full of.
   see where the number on a data sheet comes from. The bench checks the result against the
   published figure instead (LoRa SF12 lands on −137 dBm).
 
+## Three layers, and what each one is worth
+
+The bench, the audit and the mutation harness answer different questions, and the weakest of the
+three is the one that looks most like a test suite.
+
+1. **`npm test`** — fast, runs on every change, 699 checks. It is the only layer that runs in CI,
+   and the only one that can be written by reading the lab's own output, which is precisely its
+   weakness. Every numeric expectation in it should be a closed form worked out in the test, a
+   published figure with its source named, a round-trip or invariant, or a cross-check between
+   two independent routes. Numbers copied from a run of the lab prove nothing but self-consistency.
+2. **`npm run verify`** — the independent reference, below. Slow, needs SciPy, run it when the
+   physics changes. This is the layer that settles disagreements.
+3. **`npm run mutate`** — the check on the checks. It breaks the lab on purpose and confirms the
+   bench notices. A test suite that passes against a wrong model is worse than no test suite,
+   because it is evidence of the wrong thing.
+
+The three are complementary in a specific way: the audit found two bugs the bench's 650-odd
+checks had agreed with for weeks, and the mutation harness found four places where the bench
+only *appeared* to constrain the lab — including the harness's own copy filter excluding
+`.github` along with `.git`, which crashed the bench early and made every mutation look killed.
+
 ## The independent audit
 
-Not built yet. When it is, it follows `analog-circuits-lab`'s pattern: `bench/audit/dump.mjs`
-writes the lab's numbers for a few dozen cases, and `bench/audit/ref.py` recomputes them in
-NumPy and SciPy from the textbook definitions, sharing no code with the lab. The cases worth
-covering first are the ones where this lab's models have a closed form someone else can check:
-free-space loss, the noise floor, the secant law and M(3000), the max single-hop distances, and
-the moonbounce path losses.
+`npm run verify`. `bench/audit/dump.mjs` writes the lab's own numbers for every audited case to
+`bench/audit/lab.json`; `bench/audit/ref.py` rebuilds each of them in NumPy and SciPy from the
+textbook definition and compares. It shares no code and no constants with the lab, and where the
+lab uses a fitted approximation the reference deliberately uses the exact function instead:
+`scipy.special.fresnel` against the ITU-R P.526 knife-edge fit, `scipy.stats.rice` against the
+integrated Rician density, `scipy.stats.norm` against the fitted erfc, `scipy.stats.linregress`
+against the lab's own least squares. Link budgets are rebuilt from noise temperatures rather
+than noise figures, which is the independent route to the same answer and the one that settles
+which end of a link a feedline loss belongs to.
+
+241 checks at the time of writing. It found three things the 600-odd in-process checks did not:
+
+- **The receive feedline was charged twice.** The cascade subtracted it from the signal and the
+  noise floor added it to the system noise figure, so every SNR and margin was low by exactly
+  the feedline loss, and a bench check and three pieces of teaching copy asserted that this was
+  correct and deliberate. See the reference-plane note above.
+- **kT₀ was rounded to −173.98 dBm/Hz**, 0.005 dB off the value its own comment derives. The
+  bench check that was supposed to catch it compared the constant against the same rounded
+  literal; it now checks against 10 log₁₀(k·290·1000) from the SI constants.
+- **The audit's own first draft was wrong too**, which is worth recording: it took the external
+  noise factor as Tₐ = T₀(fₐ − 1) rather than P.372's Tₐ = T₀ fₐ, and disagreed with the lab on
+  six noise floors until that was fixed. An independent reference is only as good as the
+  definitions it is built on, and disagreement means *one* of the two is wrong.
+
+Both reference planes are now checked against each other: the audit computes the budget at the
+antenna terminals and at the receiver's input and requires them to give the same SNR.

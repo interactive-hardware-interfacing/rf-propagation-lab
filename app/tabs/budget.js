@@ -36,7 +36,7 @@ export default {
   ],
   tryThis: [
     'Double the distance: how many dB did you lose? Now put the distance back and double the frequency instead. Same answer — why?',
-    'Move the 2 dB of feedline loss from the transmitter to the receiver. The received power barely changes, but the margin does. Why does a loss at the receiver cost more?',
+    'Add a dB of feedline loss at the transmitter: the margin drops by exactly a dB, on every preset. Now add it at the receiver instead. On AM broadcast it costs nothing at all, on Wi-Fi it costs the full dB. What is different about those two links?',
     'A LoRa node has 14 dBm and needs −20 dB SNR in 125 kHz. What is the most path loss it can stand? Compare with Wi-Fi.',
     'Switch LoRa from SF12 to SF7. The power did not change — what did, and how much range did it cost?',
     'Set the Wi-Fi preset, then change only the bandwidth to 125 kHz. How much sensitivity did that buy, and what did you give up?',
@@ -70,7 +70,7 @@ export default {
     c.append(slider('Antenna gain, transmitter', this.gTx, { min: -30, max: 40, step: 0.5, fmt: (v) => `${(+v).toFixed(1)} dBi`, onInput: (v) => { this.gTx = v; up(); } }));
     c.append(slider('Antenna gain, receiver', this.gRx, { min: -30, max: 40, step: 0.5, fmt: (v) => `${(+v).toFixed(1)} dBi`, onInput: (v) => { this.gRx = v; up(); } }));
     c.append(slider('Feedline loss, transmitter', this.lineTx, { min: 0, max: 10, step: 0.1, fmt: (v) => `${(+v).toFixed(1)} dB`, onInput: (v) => { this.lineTx = v; up(); } }));
-    c.append(slider('Feedline loss, receiver', this.lineRx, { min: 0, max: 10, step: 0.1, fmt: (v) => `${(+v).toFixed(1)} dB`, onInput: (v) => { this.lineRx = v; up(); }, hint: 'This one costs twice: it weakens the signal and raises the system noise figure.' }));
+    c.append(slider('Feedline loss, receiver', this.lineRx, { min: 0, max: 10, step: 0.1, fmt: (v) => `${(+v).toFixed(1)} dB`, onInput: (v) => { this.lineRx = v; up(); }, hint: 'It attenuates the external noise along with the signal, so where the noise comes from outside it costs almost nothing — and where the receiver is the noise, it costs its full value.' }));
     c.append(slider('Other losses', this.misc, { min: 0, max: 60, step: 0.5, fmt: (v) => `${(+v).toFixed(1)} dB`, onInput: (v) => { this.misc = v; up(); }, hint: 'Walls, trees, rain, a body in the way: everything the Path tabs will explain.' }));
     c.append(slider('Receiver noise figure', this.nf, { min: 0, max: 20, step: 0.5, fmt: (v) => `${(+v).toFixed(1)} dB`, onInput: (v) => { this.nf = v; up(); } }));
     c.append(select('Noise environment', N.ENVIRONMENTS, this.env, (v) => { this.env = v; up(); }));
@@ -217,8 +217,9 @@ export default {
       { label: 'EIRP', value: `${b.eirp.toFixed(1)} dBm`, note: 'power − feedline + antenna gain' },
       { label: 'Free-space path loss', value: `${b.pathLoss.toFixed(1)} dB` },
       { label: 'Received power', value: `${b.prx.toFixed(1)} dBm` },
-      { label: 'Noise floor', value: `${b.floor.dBm.toFixed(1)} dBm`, note: `${fmtEng(m.bw, 'Hz')} bandwidth, ${b.nfSystem.toFixed(1)} dB system noise figure` },
-      { label: '  set by', value: b.floor.externalDominates ? `external noise (${b.floor.fa.toFixed(0)} dB)` : `the receiver (${b.nfSystem.toFixed(1)} dB)` },
+      { label: 'Noise floor', value: `${b.floor.dBm.toFixed(1)} dBm`, note: `${fmtEng(m.bw, 'Hz')} bandwidth, at the receiver’s input` },
+      { label: 'System noise figure', value: `${b.nfSystem.toFixed(1)} dB`, note: 'the receiver plus its feedline, referred to the antenna terminals' },
+      { label: '  set by', value: b.floor.externalDominates ? `external noise (Fₐ ${b.floor.fa.toFixed(0)} dB)` : `the receiver (${b.nfReceiver.toFixed(1)} dB)` },
       { label: 'Sensitivity', value: `${b.sensitivity.toFixed(1)} dBm`, note: 'the noise floor plus the SNR this mode needs' },
       { label: 'SNR at the receiver', value: `${b.snr.toFixed(1)} dB` },
       { label: 'Margin over sensitivity', value: `${b.margin.toFixed(1)} dB` },
@@ -227,7 +228,7 @@ export default {
     );
     if (!b.closes) out.push({ warn: `The link does not close: it is ${(this.fade - b.margin).toFixed(1)} dB short of sensitivity plus the fade margin.` });
     else if (b.margin < this.fade + 3) out.push({ warn: 'Only just closing. A passing truck or a wet tree would take it down.' });
-    if (b.floor.externalDominates && this.nf > 3) out.push({ warn: `At ${fmtEng(p.f, 'Hz')} the noise arriving at the antenna is ${(b.floor.fa - this.nf).toFixed(0)} dB above the receiver’s own. A better receiver would change nothing here.` });
+    if (b.floor.externalDominates && this.nf > 3) out.push({ warn: `At ${fmtEng(p.f, 'Hz')} the noise arriving at the antenna is ${(b.floor.fa - this.nf).toFixed(0)} dB above the receiver’s own. A better receiver would change nothing here — and neither would a better feedline, since it takes the signal and the noise down together.` });
     if (this.ld > 5.2) out.push({ warn: 'Past the radio horizon, free-space loss is the wrong model: nothing goes that far in a straight line. The Terrain and Skywave tabs take it from here.' });
     return out;
   },

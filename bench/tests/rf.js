@@ -41,21 +41,63 @@ export function pathlossChecks(check, mark) {
 
 export function noiseChecks(check, mark) {
   mark('noise floor and sensitivity');
-  check('kT₀ is −174 dBm/Hz at 290 K', N.K_DBM_HZ, -173.98, 0.01);
+  // from the SI constants, not from a rounded copy of the lab's own number
+  check('kT₀ is 10 log₁₀(k·290·1000) dBm/Hz', N.K_DBM_HZ, 10 * Math.log10(1.380649e-23 * 290 * 1000), 1e-12);
+  check('…which is −174 dBm/Hz to the usual precision', Math.round(N.K_DBM_HZ), -174, 0);
   check('ten times the bandwidth is 10 dB more noise', N.thermalNoise(1e4) - N.thermalNoise(1e3), 10, 1e-9);
   check('noise figure adds straight on', N.thermalNoise(1e6, 6) - N.thermalNoise(1e6), 6, 1e-9);
-  // the figure every LoRa data sheet quotes: SF12, 125 kHz, about −137 dBm
-  const lora = N.sensitivity(N.thermalNoise(125e3, 6), -20);
-  check('LoRa SF12 sensitivity lands on the data sheet’s −137 dBm', lora, -137, 0.5);
-  // Wi-Fi's spec minimum is −82 dBm for BPSK 1/2 in 20 MHz; the theoretical floor is better,
-  // and the gap is implementation margin, which is worth a student noticing
-  const wifi = N.sensitivity(N.thermalNoise(20e6, 6), 5);
-  check('Wi-Fi BPSK floor is better than the −82 dBm spec minimum', wifi < -82, true);
-  check('…by the 5–10 dB a real radio spends on implementation', -82 - wifi, 8, 3);
+  // These two pin the lab's own mode and preset tables against figures published outside it.
+  // They deliberately read the bandwidth, noise figure and required SNR out of the lab rather
+  // than restating them, so that a drift in the table is a failure here rather than something
+  // only the frozen golden file would notice.
+  {
+    const m = MODES.lora12, sys = byId('lora');
+    check('the LoRa SF12 preset still uses 125 kHz', m.bw, 125e3, 0);
+    // SX127x family data sheet: SF12 / 125 kHz sensitivity is quoted at about -137 dBm
+    const lora = N.sensitivity(N.thermalNoise(m.bw, sys.nf), m.snr);
+    check('…and the table reproduces its data-sheet sensitivity of −137 dBm', lora, -137, 0.01);
+  }
+  {
+    const m = MODES.ofdmlow, sys = byId('wifi');
+    check('the Wi-Fi robust-rate preset still uses 20 MHz', m.bw, 20e6, 0);
+    // IEEE 802.11 requires no worse than -82 dBm for BPSK 1/2 in 20 MHz. The thermal floor must
+    // be below that - a radio at the spec minimum has to be physically possible - and the gap is
+    // the implementation margin, which for a real part is somewhere in 5 to 10 dB.
+    const wifi = N.sensitivity(N.thermalNoise(m.bw, sys.nf), m.snr);
+    check('\u2026and sits below the \u221282 dBm the 802.11 spec demands', wifi < -82, true);
+    const gap = -82 - wifi;
+    check('\u2026by a plausible implementation margin of 5 to 10 dB', gap > 5 && gap < 10, true);
+  }
+
+  mark('the mode table, against figures published outside this lab');
+  // The required-SNR column is data, not physics, so nothing in the lab can derive it. These
+  // pin each entry to a range from the literature, wide enough to be honest about how loosely
+  // some of them are defined and narrow enough that a typo or a drift fails here.
+  const snrIn = (id, lo, hi, source) => {
+    const v = MODES[id].snr;
+    check(`${id}: needs ${lo} to ${hi} dB (${source})`, v >= lo && v <= hi, true);
+  };
+  snrIn('lora12', -20.5, -19.5, 'SX127x data sheet, SF12');
+  snrIn('lora', -8.5, -6.5, 'SX127x data sheet, SF7');
+  snrIn('ofdmlow', 4, 6, '802.11a/g BPSK 1/2 at 6 Mbit/s');
+  snrIn('ofdm', 23, 27, '802.11a/g 64-QAM 5/6 at 54 Mbit/s');
+  snrIn('q65', -26, -24, 'WSJT-X documentation, Q65-60A');
+  snrIn('cw', -1, 1, 'a trained ear copies CW at about 0 dB in 500 Hz');
+  snrIn('ssb', 8, 12, 'conventional figure for intelligible voice');
+  snrIn('am', 8, 12, 'conventional figure for broadcast envelope detection');
+  snrIn('fm', 10, 14, 'broadcast FM, including the capture effect');
+  const bwIs = (id, want, source) => check(`${id}: ${want} Hz wide (${source})`, MODES[id].bw, want, 0);
+  bwIs('ssb', 2.4e3, 'standard SSB filter');
+  bwIs('cw', 500, 'standard narrow CW filter');
+  bwIs('am', 10e3, 'broadcast AM channel, one sideband pair');
+  bwIs('fm', 200e3, 'broadcast FM channel spacing');
+  bwIs('q65', 2.5e3, 'WSJT-X decoder bandwidth');
+
   mark('noise: Friis’ cascade');
   // the classic results, each one checkable by hand
   check('a single stage is its own noise figure', N.chain([{ gain: 10, nf: 4.7 }]).nf, 4.7, 1e-12);
-  check('F = 2 is exactly T₀ above absolute zero', N.tempFromNf(10 * Math.log10(2)), N.T0, 1e-9);
+  check('a noise factor of 2 is exactly 290 K of excess noise', N.tempFromNf(10 * Math.log10(2)), 290, 1e-9);
+  check('…and the reference temperature really is 290 K', N.T0, 290, 0);
   check('noise figure and temperature round-trip', N.nfFromTemp(N.tempFromNf(3.3)), 3.3, 1e-12);
   check('a lossless, noiseless chain adds nothing', N.chain([{ gain: 20, nf: 0 }, { gain: 0, nf: 0 }]).nf, 0, 1e-12);
   // a passive loss in front of a receiver adds its loss straight onto the receiver's figure
@@ -76,7 +118,13 @@ export function noiseChecks(check, mark) {
   // the Noise tab's whole middle card: the same three parts, three ways round
   const lna = { gain: 20, nf: 0.5 }, feed = { gain: -3, nf: 3 }, radio = { gain: 0, nf: 6 };
   const mast = N.chain([lna, feed, radio]).nf, atRadio = N.chain([feed, lna, radio]).nf, bare = N.chain([feed, radio]).nf;
-  check('a preamp at the antenna beats one at the radio', atRadio - mast, 2.85, 0.02);
+  // the expected gap written out from Friis in linear terms, rather than copied from what the
+  // lab happened to print when this tab was built
+  check('a preamp at the antenna beats one at the radio', atRadio - mast, (() => {
+    const f = (nf) => 10 ** (nf / 10), g = (gain) => 10 ** (gain / 10);
+    const at = (a, b, c) => f(a.nf) + (f(b.nf) - 1) / g(a.gain) + (f(c.nf) - 1) / (g(a.gain) * g(b.gain));
+    return 10 * Math.log10(at(feed, lna, radio)) - 10 * Math.log10(at(lna, feed, radio));
+  })(), 1e-12);
   check('…and either beats none at all', bare > atRadio && atRadio > mast, true);
   check('a preamp at the antenna is close to its own noise figure', mast - lna.nf < 0.3, true);
   check('more preamp gain can only help, never hurt', N.chain([{ gain: 30, nf: 0.5 }, feed, radio]).nf < mast, true);
@@ -86,6 +134,52 @@ export function noiseChecks(check, mark) {
     let prev = Infinity;
     for (let lf = 5; lf <= 10; lf += 0.01) { const v = N.externalNoiseFigure(10 ** lf, k); if (v > prev + 1e-12) return false; prev = v; }
     return true;
+  }), true);
+
+  mark('noise: which end a feedline loss is charged to');
+  // With no feedline this is the ITU-R P.372 system noise factor at the antenna terminals.
+  check('f = fₐ + f_rx − 1 with no feedline', N.noiseFloor(1e8, 1e4, 6, 'rural', 0).total,
+    10 * Math.log10(10 ** (N.externalNoiseFigure(1e8, 'rural') / 10) + 10 ** 0.6 - 1), 1e-12);
+  // Given a feedline, the floor moves to the far side of it: the external noise is attenuated
+  // along with the signal, so the two reference planes must agree on SNR. They are checked here
+  // by the identity L·f_eff = f_a + L·f_rx − 1.
+  for (const L of [0, 1, 3, 6]) {
+    const lin = 10 ** (L / 10);
+    const eff = N.noiseFloor(1e8, 1e4, 6, 'rural', L).total;
+    const atAntenna = 10 * Math.log10(10 ** (N.externalNoiseFigure(1e8, 'rural') / 10) + lin * 10 ** 0.6 - 1);
+    check(`${L} dB of feedline: both reference planes give the same SNR`, eff + L, atAntenna, 1e-12);
+  }
+  check('enough feedline leaves the receiver’s own figure in charge', N.noiseFloor(1e6, 1e4, 6, 'city', 80).total, 6, 0.01);
+  check('…and the approach to it is monotonic', (() => {
+    let prev = Infinity;
+    for (let L = 0; L <= 80; L += 2) { const v = N.noiseFloor(1e6, 1e4, 6, 'city', L).total; if (v > prev) return false; prev = v; }
+    return prev > 6 - 1e-9;
+  })(), true);
+  // 65 dB is the table's own published value for a city at 1 MHz, so this pins the table
+  // entry and the combination formula at once
+  check('…and none at all leaves the external noise in charge', N.noiseFloor(1e6, 1e4, 6, 'city', 0).total, 65, 0.001);
+
+  mark('budget: what a feedline loss actually costs');
+  const marginOf = (over = {}) => {
+    const sy = byId(over.id ?? 'wifi'), md = MODES[sy.mode];
+    return LB.budget({ power: sy.power, lineTx: sy.lineTx, gTx: sy.gTx, gRx: sy.gRx, lineRx: sy.lineRx,
+      misc: 0, f: sy.f, d: sy.d, bw: md.bw, nf: sy.nf, snr: md.snr, env: 'rural', margin: 10, ...over }).margin;
+  };
+  for (const id of ['am-broadcast', 'fm-broadcast', 'ham-hf', 'ham-vhf', 'lora', 'wifi']) {
+    const base = byId(id);
+    check(`${id}: a dB at the transmitter costs exactly a dB`,
+      marginOf({ id }) - marginOf({ id, lineTx: base.lineTx + 1 }), 1, 1e-9);
+  }
+  // At the receiver it depends entirely on where the noise is coming from, which is the whole
+  // point. These two are the extremes the Budget tab asks the student to compare.
+  check('AM broadcast: a dB at the receiver costs nothing, because the noise is external',
+    marginOf({ id: 'am-broadcast' }) - marginOf({ id: 'am-broadcast', lineRx: 1 }), 0, 0.01);
+  check('Wi-Fi: a dB at the receiver costs the full dB, because the receiver is the noise',
+    marginOf({ id: 'wifi' }) - marginOf({ id: 'wifi', lineRx: byId('wifi').lineRx + 1 }), 1, 0.05);
+  check('…and never more than the full dB, on any preset', ['am-broadcast', 'fm-broadcast', 'ham-hf', 'ham-vhf', 'lora', 'wifi'].every((id) => {
+    const base = byId(id);
+    const cost = marginOf({ id }) - marginOf({ id, lineRx: base.lineRx + 1 });
+    return cost >= -1e-9 && cost <= 1 + 1e-9;
   }), true);
 
   mark('noise: external, and where it stops mattering');
@@ -119,13 +213,17 @@ export function budgetChecks(check, mark) {
   const d = (over) => LB.budget({ ...base, ...over }).prx;
   check('6 dB more antenna gain is 6 dB more signal', d({ gTx: base.gTx + 6 }) - d({}), 6, 1e-9);
   check('doubling the distance costs 6.02 dB', d({ d: 2 * base.d }) - d({}), -6.0206, 1e-4);
-  // the question the Try-this list asks: a feedline loss costs more at the receiver
+  // The Try-this list used to ask why a feedline loss "costs more" at the receiver. It does
+  // not: the independent audit showed the lab was charging it against both the signal and the
+  // noise, and under-reporting SNR by exactly the loss. What is true is that the cost at the
+  // receiver depends on where the noise comes from, and is never more than the loss itself.
   {
     const tx = LB.budget({ ...base, lineTx: 3, lineRx: 0 });
     const rx = LB.budget({ ...base, lineTx: 0, lineRx: 3 });
     check('3 dB of feedline gives the same received power at either end', tx.prx, rx.prx, 1e-9);
-    check('but at the receiver it also raises the system noise figure', rx.nfSystem - tx.nfSystem, 3, 1e-9);
-    check('so the margin is worse at the receiver', rx.margin < tx.margin, true);
+    check('at the receiver it still raises the system noise figure', rx.nfSystem - tx.nfSystem, 3, 1e-9);
+    check('but the margin is never worse there than at the transmitter', rx.margin >= tx.margin - 1e-9, true);
+    check('…and at LoRa’s 915 MHz the two ends are within a tenth of a dB', Math.abs(rx.margin - tx.margin) < 0.1, true);
   }
   mark('link budget: range');
   {

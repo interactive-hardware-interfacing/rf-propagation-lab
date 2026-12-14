@@ -39,10 +39,14 @@ export function cascade(p) {
 /** The whole budget: what arrives, what it has to beat, and by how much. */
 export function budget(p) {
   const c = cascade(p);
-  // A feedline loss at the receiver costs twice: it attenuates the signal AND it adds to the
-  // system noise figure, because everything after it sees a weaker signal against the same noise.
+  // Everything below is referred to the receiver's input — where the cascade ends, and what the
+  // waterfall's last bar shows. The receive feedline is already charged against the signal
+  // there, so it must not be charged against the noise as well. What it does to the noise is
+  // attenuate the external part of it along with the signal, which core/noise.js handles when
+  // given the loss. `nfSystem` is still reported: it is the standard figure of merit for the
+  // receiving system, referred to the antenna terminals.
   const nfSystem = p.nf + p.lineRx;
-  const floor = noiseFloor(p.f, p.bw, nfSystem, p.env);
+  const floor = noiseFloor(p.f, p.bw, p.nf, p.env, p.lineRx);
   const sens = sensitivity(floor.dBm, p.snr);
   return {
     ...c, floor, nfSystem, sensitivity: sens,
@@ -50,6 +54,7 @@ export function budget(p) {
     margin: c.prx - sens,
     closes: c.prx - sens >= (p.margin ?? 0),
     maxPathLoss: p.power - p.lineTx + p.gTx + p.gRx - p.lineRx - (p.misc ?? 0) - sens - (p.margin ?? 0),
+    nfReceiver: p.nf,
   };
 }
 

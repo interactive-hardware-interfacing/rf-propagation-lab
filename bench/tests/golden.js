@@ -8,9 +8,10 @@ import { fileURLToPath } from 'node:url';
 import * as LB from '../../core/linkbudget.js';
 import * as N from '../../core/noise.js';
 import * as P from '../../core/pathloss.js';
-import { byId, MODES } from '../../core/systems.js';
+import { byId, MODES, SYSTEMS } from '../../core/systems.js';
 import * as TE from '../../core/terrain.js';
 import * as GR from '../../core/ground.js';
+import * as FD from '../../core/fading.js';
 
 const FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'golden.json');
 
@@ -68,6 +69,28 @@ function numbers() {
     gr_breakpoint_m: GR.breakpoint(gp.ht, gp.hr, P.C / gp.f),
     gr_gamma: gq.gamma, gr_delta_waves: gq.deltaWaves,
     gr_logdistance_suburban: GR.logDistance(gp.d, gp.f, 2.9),
+  });
+
+  // the Fading tab at its defaults: Rayleigh, one branch, 99 % wanted
+  Object.assign(out, {
+    fd_rayleigh_99: FD.rayleighMargin(0.99),
+    fd_rayleigh_999: FD.rayleighMargin(0.999),
+    fd_rician_k4_at10: FD.ricianOutage(10, 4),
+    fd_shadow_99_sigma8: FD.shadowMargin(0.99, 8),
+    fd_two_branch_99: FD.marginFor(0.99, { dist: 'rayleigh', branches: 2 }),
+  });
+
+  // the Systems tab at its defaults: free space, 10 dB of fade margin, quiet rural
+  const sysRows = SYSTEMS.map((sy) => {
+    const mm = MODES[sy.mode];
+    return LB.budget({ power: sy.power, lineTx: sy.lineTx, gTx: sy.gTx, gRx: sy.gRx, lineRx: sy.lineRx,
+      misc: 0, f: sy.f, d: sy.d, bw: mm.bw, nf: sy.nf, snr: mm.snr, env: 'rural', margin: 10 });
+  });
+  const reaches = sysRows.map((b, i) => P.rangeForLoss(b.maxPathLoss, SYSTEMS[i].f));
+  Object.assign(out, {
+    sy_reach_spread_decades: Math.log10(Math.max(...reaches) / Math.min(...reaches)),
+    sy_widest_budget_dB: Math.max(...sysRows.map((b) => b.maxPathLoss)),
+    sy_narrowest_budget_dB: Math.min(...sysRows.map((b) => b.maxPathLoss)),
   });
 
   out.fspl_1km_1MHz = P.fspl(1000, 1e6);

@@ -9,7 +9,9 @@
     "test:quiet": "node bench/run.js --quiet",
     "freeze": "node bench/run.js --freeze",
     "smoke": "node bench/smoke.mjs",
-    "serve": "python3 -m http.server 8000"
+    "serve": "python3 -m http.server 8000",
+    "verify": "node bench/audit/dump.mjs > bench/audit/lab.json && python3 -I bench/audit/ref.py bench/audit/lab.json",
+    "mutate": "node bench/mutate.mjs"
   },
   "license": "GPL-2.0-only"
 }

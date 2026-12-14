@@ -120,7 +120,8 @@ export class Plot {
       const Y = Math.round(this.Y(v)) + 0.5;
       if (Y < px.t - 1 || Y > px.b + 1) continue;
       ctx.beginPath(); ctx.moveTo(px.l, Y); ctx.lineTo(px.r, Y); ctx.stroke();
-      ctx.fillText(ylog ? `1e${Math.round(Math.log10(v))}` : yFmt(v), px.l - 5, Y);
+      // a log axis defaults to 1e3 notation, but honours yFmt when the caller supplies one
+      ctx.fillText(ylog && yFmt === fmtTick ? `1e${Math.round(Math.log10(v))}` : yFmt(v), px.l - 5, Y);
     }
     ctx.strokeStyle = COLORS.axis;
     ctx.strokeRect(px.l + 0.5, px.t + 0.5, px.r - px.l, px.b - px.t);

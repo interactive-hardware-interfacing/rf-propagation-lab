@@ -118,6 +118,21 @@ export function terrainChecks(check, mark) {
     const peak = Array.from(h).indexOf(Math.max(...h));
     return a.loss > 6 && Math.abs(a.worst - peak) < 40;
   })(), true);
+  check('diffraction loss is never negative, on any ground the lab can generate', (() => {
+    for (const preset of T.PRESETS.map((q) => q[0])) {
+      for (const seed of [1, 2, 3]) {
+        for (const relief of [50, 500, 2000]) {
+          for (const L of [2e3, 3e4, 3e5]) {
+            const h = T.generate(preset, { seed, relief, n: 300 });
+            for (const ht of [1, 50, 300]) {
+              if (T.analyze({ heights: h, length: L, hTx: ht, hRx: 10, f: 9e8 }).loss < 0) return false;
+            }
+          }
+        }
+      }
+    }
+    return true;
+  })(), true);
   check('a path with a valley under it stays clear', (() => {
     const h = T.generate('valley', { seed: 4, relief: 300, n: 400 });
     return T.analyze({ heights: h, length: 20e3, hTx: 30, hRx: 30, f: 900e6, flat: true }).lineOfSight;

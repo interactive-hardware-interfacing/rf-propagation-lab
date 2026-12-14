@@ -16,7 +16,10 @@ export function groundChecks(check, mark) {
   check('an isotropic antenna catches λ²/4π', aperture(1, 300e6), (C / 300e6) ** 2 / (4 * Math.PI), 1e-15);
   check('…which is 796 cm² at 300 MHz and a hundredth of that at 3 GHz', aperture(1, 3e9) / aperture(1, 300e6), 0.01, 1e-12);
   check('gain and aperture are inverses of each other', gainFromAperture(aperture(10 ** 1.5, 2e9), 2e9, 1), 15, 1e-9);
-  check('a 1.2 m dish at 2.4 GHz is about 27 dBi', gainFromAperture(Math.PI * 0.6 ** 2, 2.4e9, 0.55), 27, 0.5);
+  // against the textbook dish form G = (πD/λ)²η, which is the same physics by a different route
+  check('a 1.2 m dish at 2.4 GHz matches the (πD/λ)²η form', gainFromAperture(Math.PI * 0.6 ** 2, 2.4e9, 0.55),
+    10 * Math.log10((Math.PI * 1.2 / (C / 2.4e9)) ** 2 * 0.55), 1e-9);
+  check('…and that is about 27 dBi, as the data sheets say', gainFromAperture(Math.PI * 0.6 ** 2, 2.4e9, 0.55), 27, 0.02);
   check('a dish gains 6 dB every time the frequency doubles', gainFromAperture(1, 2e9, 0.55) - gainFromAperture(1, 1e9, 0.55), 6.0206, 1e-4);
   // the three slopes the middle card is built on, each one checked as a difference over a decade
   const slope = (gt, gr) => (d, f) => -fspl(d, f) + gt(f) + gr(f);
@@ -39,36 +42,85 @@ export function groundChecks(check, mark) {
   check('at grazing incidence the ground is a mirror', Math.hypot(...G.reflection(0.0005, 900e6, 'average', 'h')), 1, 2e-3);
   check('…and turns the wave upside down', (Math.atan2(...G.reflection(0.0005, 900e6, 'average', 'h').reverse()) * 180) / Math.PI, 180, 0.1);
   check('that holds whatever the surface is made of', Math.hypot(...G.reflection(0.0005, 900e6, 'dry', 'v')), 1, 5e-3);
+  // the conductivity term enters as -j*60*lambda*sigma, so it dominates at long wavelengths and
+  // fades at short ones. Sea water should therefore lose reflectivity as the frequency rises,
+  // and dry ground - which has almost no conductivity - should barely change at all.
+  const absG = (th, f, surf, pol) => Math.hypot(...G.reflection(th, f, surf, pol));
+  check('a conductive surface reflects much better at low frequency', absG(0.17, 1e6, 'sea', 'v') - absG(0.17, 1e9, 'sea', 'v') > 0.4, true);
+  check('…and a dry one barely notices the frequency at all', Math.abs(absG(0.17, 1e6, 'dry', 'v') - absG(0.17, 1e9, 'dry', 'v')) < 0.02, true);
+  check('sea water out-reflects dry ground at HF by a wide margin', absG(0.17, 1e7, 'sea', 'v') / absG(0.17, 1e7, 'dry', 'v') > 1.8, true);
   check('a perfect mirror is exactly −1 horizontally and +1 vertically', G.reflection(0.4, 1e9, 'pec', 'h')[0] + G.reflection(0.4, 1e9, 'pec', 'v')[0], 0, 0);
   // vertical polarisation has a pseudo-Brewster angle; horizontal has nothing of the kind
   const vmin = (() => { let m = Infinity, at = 0; for (let t = 0.01; t < 1.5; t += 0.005) { const q = Math.hypot(...G.reflection(t, 900e6, 'average', 'v')); if (q < m) { m = q; at = t; } } return { m, at }; })();
   check('vertical polarisation nearly stops reflecting at the pseudo-Brewster angle', vmin.m < 0.15, true);
-  check('…which is around 15° over average ground', (vmin.at * 180) / Math.PI, 15, 4);
+  // the pseudo-Brewster angle sits near arctan(1/√ε_r) measured from the surface, which for
+  // ε_r = 15 is 14.5°. Derived, not read off the lab.
+  check('…near arctan(1/√ε_r) from the surface', (vmin.at * 180) / Math.PI, (Math.atan(1 / Math.sqrt(15)) * 180) / Math.PI, 0.25);
   check('horizontal polarisation has no such angle', (() => { let m = Infinity; for (let t = 0.01; t < 1.5; t += 0.005) m = Math.min(m, Math.hypot(...G.reflection(t, 900e6, 'average', 'h'))); return m > 0.5; })(), true);
 
   mark('ground: two rays');
   check('the breakpoint is 4 hₜ hᵣ / λ', G.breakpoint(30, 2, C / 900e6), (4 * 30 * 2) / (C / 900e6), 1e-9);
-  // recomputed here from the definition, in real arithmetic, with a perfect mirror
-  const independent = (d, f, ht, hr) => {
+  // Recomputed here from the definition. The reflection coefficient is built inline from the
+  // complex permittivity rather than taken from the lab, because with a real Gamma (a perfect
+  // mirror) the sign of the propagation phase is unobservable in the magnitude — the earlier
+  // version of this check used only a perfect mirror and could not see a flipped phase at all.
+  const SURF = { average: [15, 0.005], dry: [3, 0.0001], wet: [25, 0.02], sea: [81, 5] };
+  const csqrt = (re, im) => {
+    const r = Math.hypot(re, im);
+    return [Math.sqrt(Math.max(0, (r + re) / 2)), (im < 0 ? -1 : 1) * Math.sqrt(Math.max(0, (r - re) / 2))];
+  };
+  const gammaRef = (theta, f, surf, pol) => {
+    const [er, sig] = SURF[surf], lam = C / f;
+    const ecR = er, ecI = -60 * lam * sig;
+    const [rR, rI] = csqrt(ecR - Math.cos(theta) ** 2, ecI);
+    const sn = Math.sin(theta);
+    const [nR, nI, dR, dI] = pol === 'h'
+      ? [sn - rR, -rI, sn + rR, rI]
+      : [ecR * sn - rR, ecI * sn - rI, ecR * sn + rR, ecI * sn + rI];
+    const q = dR * dR + dI * dI;
+    return [(nR * dR + nI * dI) / q, (nI * dR - nR * dI) / q];
+  };
+  const independent = (d, f, ht, hr, surf, pol) => {
     const lam = C / f, k = (2 * Math.PI) / lam;
     const dl = Math.hypot(d, ht - hr), dr = Math.hypot(d, ht + hr), delta = dr - dl;
-    const re = 1 / dl - Math.cos(k * delta) / dr, im = Math.sin(k * delta) / dr;
+    const [gR, gI] = gammaRef(Math.atan2(ht + hr, d), f, surf, pol);
+    const c = Math.cos(k * delta), sI = Math.sin(k * delta);   // e^(-jk delta) = cos - j sin
+    const re = 1 / dl + (gR * c + gI * sI) / dr, im = (gI * c - gR * sI) / dr;
     return -10 * Math.log10(((lam / (4 * Math.PI)) * Math.hypot(re, im)) ** 2);
   };
   let worst = 0;
   for (const d of [200, 700, 1500, 4000, 2e4, 1e5]) {
-    for (const f of [150e6, 900e6, 2.4e9]) {
-      worst = Math.max(worst, Math.abs(independent(d, f, 30, 2) - G.twoRay({ d, f, ht: 30, hr: 2, surface: 'pec' }).loss));
+    for (const f of [1e6, 1e8, 9e8, 2.4e9]) {
+      for (const surf of ['average', 'dry', 'wet', 'sea']) {
+        for (const pol of ['h', 'v']) {
+          for (const [ht, hr] of [[30, 2], [200, 10]]) {
+            worst = Math.max(worst, Math.abs(independent(d, f, ht, hr, surf, pol) - G.twoRay({ d, f, ht, hr, surface: surf, pol }).loss));
+          }
+        }
+      }
     }
   }
-  check('matches the interference sum computed from the definition', worst, 0, 1e-9);
+  check('matches the interference sum computed from the definition, over lossy ground in both polarisations', worst, 0, 1e-9);
+  // the case that makes the propagation phase observable at all: a complex Gamma, where getting
+  // the sign wrong moves the answer by several dB rather than by nothing
+  check('the propagation phase has an observable sign', (() => {
+    const right = G.twoRay({ d: 4467, f: 1e8, ht: 200, hr: 10, surface: 'sea', pol: 'v' }).loss;
+    const ref = independent(4467, 1e8, 200, 10, 'sea', 'v');
+    const lam = C / 1e8, k = (2 * Math.PI) / lam;
+    const dl = Math.hypot(4467, 190), dr = Math.hypot(4467, 210), delta = dr - dl;
+    const [gR, gI] = gammaRef(Math.atan2(210, 4467), 1e8, 'sea', 'v');
+    const c = Math.cos(k * delta), sI = Math.sin(k * delta);
+    const re = 1 / dl + (gR * c - gI * sI) / dr, im = (gI * c + gR * sI) / dr;  // the wrong sign
+    const wrong = -10 * Math.log10(((lam / (4 * Math.PI)) * Math.hypot(re, im)) ** 2);
+    return Math.abs(right - ref) < 1e-9 && Math.abs(right - wrong) > 3;
+  })(), true);
   check('far out it becomes (hₜ hᵣ / d²)² exactly', G.twoRay({ d: 1e5, f: 900e6, ht: 30, hr: 2, surface: 'pec' }).loss, G.twoRayAsymptote(1e5, 30, 2), 0.01);
   check('…which is 40 dB per decade, not 20', G.twoRayAsymptote(1e5, 30, 2) - G.twoRayAsymptote(1e4, 30, 2), 40, 1e-9);
   check('…and has no frequency in it at all', (() => {
     const at = (f) => G.twoRay({ d: 1e5, f, ht: 30, hr: 2, surface: 'pec' }).loss;
     return Math.abs(at(100e6) - at(5.8e9));
   })(), 0, 0.02);
-  check('free space has plenty of frequency in it, for contrast', fspl(1e5, 5.8e9) - fspl(1e5, 100e6), 35.3, 0.2);
+  check('free space has plenty of frequency in it, for contrast', fspl(1e5, 5.8e9) - fspl(1e5, 100e6), 20 * Math.log10(5.8e9 / 100e6), 1e-9);
   check('doubling either antenna height is worth 6 dB out there', G.twoRayAsymptote(1e5, 30, 2) - G.twoRayAsymptote(1e5, 60, 2), 6.0206, 1e-4);
   check('the path difference is 2 hₜ hᵣ / d far out', G.twoRay({ d: 5e4, f: 900e6, ht: 30, hr: 2 }).delta, (2 * 30 * 2) / 5e4, 1e-3);
   check('inside the breakpoint the loss swings both ways around free space', (() => {
@@ -86,6 +138,37 @@ export function groundChecks(check, mark) {
       if (G.twoRay({ d, f: 900e6, ht: 30, hr: 2, surface: 'pec' }).loss < fspl(d, 900e6) - 0.01) return false;
     }
     return true;
+  })(), true);
+
+  // two equal rays adding in phase is |1+1|^2 = 4, so two-ray can beat free space by at most
+  // 6.02 dB and never by more, whatever the surface, polarisation, geometry or frequency
+  check('two-ray never beats free space by more than 6.02 dB', (() => {
+    let worst = 0;
+    for (const surf of G.SURFACES.map((x) => x[0])) {
+      for (const pol of ['h', 'v']) {
+        for (const f of [1e6, 1e8, 1e9, 5e9]) {
+          for (const ht of [2, 30, 200]) {
+            for (const hr of [0.5, 2, 50]) {
+              for (let ld = 1; ld <= 5.5; ld += 0.05) {
+                const d = 10 ** ld;
+                worst = Math.max(worst, fspl(d, f) - G.twoRay({ d, f, ht, hr, surface: surf, pol }).loss);
+              }
+            }
+          }
+        }
+      }
+    }
+    return worst <= 6.0206 + 1e-6;
+  })(), true);
+  // and the bound is reached: vertical polarisation off a perfect mirror has Γ = +1, so at
+  // grazing incidence the two rays arrive in phase and the sum is exactly doubled
+  check('…and it reaches that bound with a perfect mirror', (() => {
+    let worst = 0;
+    for (let ld = 1; ld <= 5.5; ld += 0.002) {
+      const d = 10 ** ld;
+      worst = Math.max(worst, fspl(d, 1e6) - G.twoRay({ d, f: 1e6, ht: 2, hr: 0.5, surface: 'pec', pol: 'v' }).loss);
+    }
+    return Math.abs(worst - 6.0206) < 0.01;
   })(), true);
 
   mark('ground: clutter');

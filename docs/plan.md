@@ -41,13 +41,13 @@ Running alongside it, a second spine: **how wrong is the simple model?**
 | Path | **Free space** | v1, **built** | L_path, baseline |
 | Path | **Ground & clutter** | v1, **built** | L_path, real surfaces |
 | Path | **Terrain** | v1, **built** | L_path, obstacles and horizon |
-| Path | **Fading** | v1 | fade margin |
+| Path | **Fading** | v1, **built** | fade margin |
 | Path | **Measured** | v1.1 | model vs reality, on the ground |
 | Sky | **Skywave** | v1.2 | L_path beyond the horizon |
 | Sky | **Beacons** | v1.2 | model vs reality, on HF |
 | Sky | **Moonbounce** | v2 | the radar-equation path term |
 | Systems | **Coverage** | v2 | all of it, in plan view |
-| Systems | **Systems** | v1 | all of it, side by side |
+| Systems | **Systems** | v1, **built** | all of it, side by side |
 | Help | About | — | |
 
 ---

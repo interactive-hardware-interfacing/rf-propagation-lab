@@ -19,6 +19,8 @@ body:
         - Free space
         - Ground
         - Terrain
+        - Fading
+        - Systems
         - About
         - Whole page / several tabs
     validations:

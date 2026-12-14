@@ -1,0 +1,332 @@
+"""Independent re-derivation of the RF Propagation Lab's numbers.
+
+Nothing here imports, transcribes or consults the lab's JavaScript. Every quantity is rebuilt
+from its textbook definition with numpy and scipy, and several use scipy's own exact special
+functions where the lab uses a fitted approximation:
+
+  * knife-edge diffraction      scipy.special.fresnel   (the lab uses the ITU-R P.526 fit)
+  * Rician outage               scipy.stats.rice        (the lab integrates its own density)
+  * the normal tail             scipy.stats.norm        (the lab uses a fitted erfc)
+  * the exponent fit            scipy.stats.linregress  (the lab has its own least squares)
+
+Link budgets are rebuilt from noise temperatures rather than noise figures, which is the
+independent route to the same answer and the one that settles where a feedline loss belongs.
+
+Usage:  python3 -I bench/audit/ref.py bench/audit/lab.json
+"""
+import json
+import sys
+
+import numpy as np
+from scipy.special import fresnel
+from scipy.stats import rice, norm, linregress
+
+C = 299792458.0
+K_B = 1.380649e-23
+T0 = 290.0
+EARTH_R = 6371000.0
+
+fails, checks = [], 0
+
+
+def cmp(name, got, want, tol=1e-9, rel=True):
+    global checks
+    checks += 1
+    if want == 0 or not rel:
+        ok = abs(got - want) <= tol
+    else:
+        ok = abs(got - want) <= tol * abs(want)
+    if not ok:
+        fails.append((name, got, want, (got - want), (got - want) / want if want else float('nan')))
+
+
+# ---------------------------------------------------------------------------- free space
+def fspl(d, f):
+    return 20 * np.log10(4 * np.pi * d * f / C)
+
+
+def audit_pathloss(rows):
+    for r in rows:
+        if 'fspl' in r:
+            cmp(f"fspl({r['d']:g} m, {r['f']:g} Hz)", r['fspl'], fspl(r['d'], r['f']))
+            cmp(f"isotropic aperture at {r['f']:g}", r['aperture_iso'], (C / r['f']) ** 2 / (4 * np.pi))
+            # distance at which fspl == 140 dB
+            cmp(f"range for 140 dB at {r['f']:g}", r['range140'], C / (4 * np.pi * r['f']) * 10 ** (140 / 20))
+        else:
+            g = 4 * np.pi * r['area'] * r['eta'] / (C / r['f']) ** 2
+            cmp(f"gain of {r['area']:g} m2 at {r['f']:g}", r['gain'], 10 * np.log10(g))
+
+
+# ---------------------------------------------------------------------------- noise
+EXTERNAL = {
+    'city': [(0.3, 76), (1, 65), (3, 55), (10, 43), (30, 32), (100, 20), (300, 10), (1000, 2)],
+    'residential': [(0.3, 72), (1, 60), (3, 50), (10, 38), (30, 27), (100, 15), (300, 6), (1000, 1)],
+    'rural': [(0.3, 67), (1, 55), (3, 44), (10, 32), (30, 21), (100, 10), (300, 3), (1000, 0.5)],
+    'galactic': [(0.3, 60), (1, 48), (3, 37), (10, 26), (30, 16), (100, 6), (300, 1), (1000, 0.2)],
+}
+
+
+def fa_ref(f_hz, env):
+    """Piecewise-linear in log10(f), clamped. np.interp does the interpolation."""
+    tbl = EXTERNAL[env]
+    x = np.log10([p[0] for p in tbl])
+    y = [p[1] for p in tbl]
+    return float(np.interp(np.log10(f_hz / 1e6), x, y))
+
+
+def audit_noise(rows):
+    for r in rows:
+        cmp(f"Fa {r['env']} at {r['f']:g}", r['fa'], fa_ref(r['f'], r['env']), 1e-9)
+        # kT0B from the physical constants, then the two noise factors added minus the shared kT0B
+        thermal_dbm = 10 * np.log10(K_B * T0 * r['bw'] * 1000)
+        cmp(f"thermal {r['bw']:g} Hz NF {r['nf']}", r['thermal'], thermal_dbm + r['nf'], 1e-6)
+        ftot = 10 ** (r['nf'] / 10) + 10 ** (r['fa'] / 10) - 1
+        cmp(f"noise floor {r['f']:g}/{r['env']}", r['dBm'], thermal_dbm + 10 * np.log10(ftot), 1e-6)
+
+
+def audit_chain(rows):
+    """Friis' noise formula, built here in noise temperature."""
+    for r in rows:
+        t_sys, gain = 0.0, 1.0
+        parts = []
+        for st in r['stages']:
+            t = T0 * (10 ** (st['nf'] / 10) - 1) / gain
+            parts.append(t)
+            t_sys += t
+            gain *= 10 ** (st['gain'] / 10)
+        cmp(f"chain NF {[s['nf'] for s in r['stages']]}", r['nf'], 10 * np.log10(1 + t_sys / T0), 1e-9)
+        cmp(f"chain Tsys {[s['nf'] for s in r['stages']]}", r['tSys'], t_sys, 1e-9)
+        cmp(f"chain gain {[s['gain'] for s in r['stages']]}", r['gain'], 10 * np.log10(gain), 1e-9)
+        for i, (a, b) in enumerate(zip(r['parts'], parts)):
+            cmp(f"chain stage {i} T", a, b, 1e-9)
+
+
+# ---------------------------------------------------------------------------- link budget
+def audit_budget(rows):
+    """Rebuilt from noise temperatures, referred to the antenna terminals.
+
+    Antenna -> feedline (loss L, at T0) -> receiver (noise figure F_rx).
+
+        T_sys = T_a + T0(L-1) + L*T0*(F_rx-1)          [referred to the antenna terminals]
+        SNR   = S_antenna - 10log10(k*T_sys*B*1000)
+
+    S_antenna is the power at the antenna terminals: everything except the receive feedline.
+    """
+    for r in rows:
+        p = r['p']
+        s_ant = p['power'] - p['lineTx'] + p['gTx'] - fspl(p['d'], p['f']) - p['misc'] + p['gRx']
+        cmp(f"{r['id']}: EIRP", r['eirp'], p['power'] - p['lineTx'] + p['gTx'], 1e-9)
+        cmp(f"{r['id']}: Prx after feedline", r['prx'], s_ant - p['lineRx'], 1e-9)
+
+        L = 10 ** (p['lineRx'] / 10)
+        fa = fa_ref(p['f'], p['env'])
+        # ITU-R P.372 defines the external noise factor as fa = Ta/T0, so the antenna temperature
+        # is T0*fa, NOT T0*(fa-1). With fa = 1 the antenna simply sees 290 K and the system noise
+        # factor must collapse to the receiver's own, which only this definition does.
+        t_a = T0 * 10 ** (fa / 10)
+        t_sys = t_a + T0 * (L - 1) + L * T0 * (10 ** (p['nf'] / 10) - 1)
+        n_dbm = 10 * np.log10(K_B * t_sys * p['bw'] * 1000)
+
+        # The lab reports the floor at the RECEIVER INPUT, past the feedline. Both planes are
+        # computed here and the two are required to give the same SNR, which is the real test.
+        f_eff = (10 ** (fa / 10) - 1) / L + 10 ** (p['nf'] / 10)
+        n_rx = 10 * np.log10(K_B * T0 * f_eff * p['bw'] * 1000)
+        cmp(f"{r['id']}: floor at the receiver input", r['floor'], n_rx, 0.02, rel=False)
+        cmp(f"{r['id']}: the two reference planes agree on SNR",
+            (s_ant - p['lineRx']) - n_rx, s_ant - n_dbm, 1e-9, rel=False)
+        cmp(f"{r['id']}: SNR", r['snr'], s_ant - n_dbm, 0.02, rel=False)
+        cmp(f"{r['id']}: sensitivity", r['sensitivity'], n_rx + p['snr'], 0.02, rel=False)
+        cmp(f"{r['id']}: margin", r['margin'], s_ant - (n_dbm + p['snr']), 0.02, rel=False)
+        # the most path loss it can stand, from the same inequality: S_ant - L_extra >= sens + fade
+        afford = (p['power'] - p['lineTx'] + p['gTx'] + p['gRx'] - p['misc']) - (n_dbm + p['snr']) - p['margin']
+        cmp(f"{r['id']}: max path loss", r['maxPathLoss'], afford, 0.02, rel=False)
+        # and the reach that follows from it
+        cmp(f"{r['id']}: free-space range", r['maxRange'],
+            C / (4 * np.pi * p['f']) * 10 ** (afford / 20), 1e-6)
+
+
+# ---------------------------------------------------------------------------- terrain
+def knife_exact(v):
+    """Exact single knife-edge loss from the Fresnel integrals: |F|^2 = (A^2+B^2)/2."""
+    s, c = fresnel(v)
+    a, b = 0.5 - c, 0.5 - s
+    return -10 * np.log10((a * a + b * b) / 2)
+
+
+def audit_terrain(rows):
+    prof = None
+    for r in rows:
+        if r['kind'] == 'horizon':
+            cmp(f"horizon h={r['h']} k={r['k']:.3f}", r['v'], np.sqrt(2 * r['k'] * EARTH_R * r['h']))
+        elif r['kind'] == 'bulge':
+            cmp(f"bulge {r['d1']:g}/{r['d2']:g}", r['v'], r['d1'] * r['d2'] / (2 * r['k'] * EARTH_R))
+        elif r['kind'] == 'fresnel':
+            lam = C / r['f']
+            cmp(f"F{r['n']} {r['d1']:g}/{r['d2']:g}", r['v'], np.sqrt(r['n'] * lam * r['d1'] * r['d2'] / (r['d1'] + r['d2'])))
+        elif r['kind'] == 'analyze':
+            if r.get('heights'):
+                prof = np.array(r['heights'])
+            audit_profile(r, prof)
+
+
+def audit_profile(r, heights):
+    n = len(heights)
+    d = np.linspace(0, r['length'], n)
+    d2 = r['length'] - d
+    bulge = 0.0 if r['flat'] else d * d2 / (2 * r['k'] * EARTH_R)
+    surface = heights + bulge
+    y_tx, y_rx = surface[0] + r['hTx'], surface[-1] + r['hRx']
+    ray = np.linspace(y_tx, y_rx, n)
+    clear = ray - surface
+    lam = C / r['f']
+    with np.errstate(divide='ignore', invalid='ignore'):
+        f1 = np.sqrt(lam * d * d2 / r['length'])
+        v = -clear * np.sqrt(2 * r['length'] / (lam * d * d2))
+    v[0] = v[-1] = -np.inf
+    worst = int(np.nanargmax(v))
+    tag = 'flat' if r['flat'] else 'curved'
+    cmp(f"profile {tag}: yTx", r['yTx'], y_tx, 1e-9)
+    cmp(f"profile {tag}: yRx", r['yRx'], y_rx, 1e-9)
+    cmp(f"profile {tag}: worst edge index", r['worst'], worst, 0, rel=False)
+    cmp(f"profile {tag}: v at that edge", r['v'], v[worst], 1e-9)
+    # the lab's P.526 fit against the exact Fresnel-integral answer
+    cmp(f"profile {tag}: diffraction loss vs exact", r['loss'], knife_exact(v[worst]), 0.15, rel=False)
+    ratio = clear[1:-1] / f1[1:-1]
+    cmp(f"profile {tag}: tightest clearance", r['pinch'], float(np.min(ratio)), 1e-9)
+    if not r['flat']:
+        cmp(f"profile {tag}: mid bulge", r['midBulge'], (r['length'] / 2) ** 2 / (2 * r['k'] * EARTH_R), 1e-9)
+
+
+def audit_knife(rows):
+    for r in rows:
+        if r['v'] <= -0.78:
+            cmp(f"knife J({r['v']}) below cutoff", r['loss'], 0.0, 0, rel=False)
+        else:
+            cmp(f"knife J({r['v']}) vs Fresnel integrals", r['loss'], knife_exact(r['v']), 0.15, rel=False)
+
+
+# ---------------------------------------------------------------------------- ground
+SURF = {'average': (15, 0.005), 'dry': (3, 0.0001), 'wet': (25, 0.02), 'sea': (81, 5), 'pec': None}
+
+
+def gamma_ref(theta, f, surface, pol):
+    if SURF[surface] is None:
+        return -1 + 0j if pol == 'h' else 1 + 0j
+    er, sigma = SURF[surface]
+    ec = er - 1j * 60 * (C / f) * sigma
+    s, c = np.sin(theta), np.cos(theta)
+    root = np.sqrt(ec - c * c)
+    if pol == 'h':
+        return (s - root) / (s + root)
+    return (ec * s - root) / (ec * s + root)
+
+
+def audit_reflection(rows):
+    for r in rows:
+        g = gamma_ref(r['theta'], r['f'], r['surface'], r['pol'])
+        cmp(f"gamma {r['surface']}/{r['pol']} at {r['theta']} re", r['re'], float(g.real), 1e-9, rel=False)
+        cmp(f"gamma {r['surface']}/{r['pol']} at {r['theta']} im", r['im'], float(g.imag), 1e-9, rel=False)
+
+
+def audit_tworay(rows):
+    for r in rows:
+        lam = C / r['f']
+        k = 2 * np.pi / lam
+        d_los = np.hypot(r['d'], r['ht'] - r['hr'])
+        d_ref = np.hypot(r['d'], r['ht'] + r['hr'])
+        delta = d_ref - d_los
+        theta = np.arctan2(r['ht'] + r['hr'], r['d'])
+        g = gamma_ref(theta, r['f'], r['surface'], r['pol'])
+        total = 1 / d_los + g * np.exp(-1j * k * delta) / d_ref
+        loss = -10 * np.log10((lam / (4 * np.pi) * abs(total)) ** 2)
+        tag = f"{r['d']:g}m {r['surface']}/{r['pol']}"
+        cmp(f"two-ray {tag}: delta", r['delta'], delta, 1e-9)
+        cmp(f"two-ray {tag}: grazing angle", r['theta'], theta, 1e-9)
+        cmp(f"two-ray {tag}: |gamma|", r['gamma'], abs(g), 1e-9)
+        cmp(f"two-ray {tag}: loss", r['loss'], float(loss), 1e-9)
+        cmp(f"two-ray {tag}: asymptote", r['asym'], -20 * np.log10(r['ht'] * r['hr'] / r['d'] ** 2), 1e-9)
+        cmp(f"two-ray {tag}: breakpoint", r['breakpoint'], 4 * r['ht'] * r['hr'] / lam, 1e-9)
+
+
+def audit_clutter(rows):
+    for r in rows:
+        if r.get('kind') == 'logdistance':
+            for q in r['pts']:
+                cmp(f"log-distance n={q['n']} at {q['d']:g}", q['v'], fspl(1, q['f']) + 10 * q['n'] * np.log10(q['d']))
+            continue
+        ds, ls = np.array(r['ds']), np.array(r['losses'])
+        # the lab constrains the intercept to the 1 m free-space value; least squares on the slope
+        x = 10 * np.log10(ds)
+        y = ls - fspl(1, r['f'])
+        n_hat = float(np.sum(x * y) / np.sum(x * x))
+        cmp(f"fitted exponent (n={r['n']})", r['fitN'], n_hat, 1e-9)
+        resid = ls - (fspl(1, r['f']) + n_hat * x)
+        cmp(f"fitted sigma (sigma={r['sigma']})", r['fitSigma'], float(np.sqrt(np.mean(resid ** 2))), 1e-9)
+        # and an unconstrained scipy fit, to confirm the constraint is not hiding anything
+        lr = linregress(x, ls)
+        if abs(lr.slope - r['fitN']) > 0.25:
+            fails.append((f"fitted exponent differs from an unconstrained scipy fit (n={r['n']})",
+                          r['fitN'], lr.slope, r['fitN'] - lr.slope, float('nan')))
+
+
+# ---------------------------------------------------------------------------- fading
+def audit_fading(rows):
+    for r in rows:
+        kind = r['kind']
+        if kind == 'rayleigh':
+            # exponential power: P(p < x) = 1 - exp(-x), x = 10^(-D/10)
+            cmp(f"Rayleigh outage at {r['d']} dB", r['outage'], float(-np.expm1(-(10 ** (-r['d'] / 10)))))
+        elif kind == 'rayleighMargin':
+            cmp(f"Rayleigh margin for {r['a']}", r['margin'], float(-10 * np.log10(-np.log(r['a']))))
+        elif kind == 'rician':
+            # scipy's Rice: b = sqrt(2K), scale = sqrt(Omega/(2(K+1))) with Omega = 1
+            k = r['k']
+            scale = np.sqrt(1 / (2 * (k + 1)))
+            want = float(rice.cdf(10 ** (-r['d'] / 20), np.sqrt(2 * k), scale=scale))
+            cmp(f"Rician K={k} at {r['d']} dB", r['outage'], want, 2e-5)
+        elif kind == 'normalQ':
+            cmp(f"Q({r['z']})", r['q'], float(norm.sf(r['z'])), 3e-6)
+        elif kind == 'shadowMargin':
+            cmp(f"shadow margin sigma={r['sigma']} a={r['a']}", r['margin'], float(r['sigma'] * norm.isf(1 - r['a'])), 1e-5)
+        elif kind == 'marginFor':
+            a, br = r['a'], r['branches']
+            target = (1 - a) ** (1 / br)   # per-branch outage for selection combining
+            if r['dist'] == 'rayleigh':
+                want = float(-10 * np.log10(-np.log1p(-target)))
+            elif r['dist'] == 'shadow':
+                want = float(r['sigma'] * norm.isf(target))
+            else:
+                k = r['k']
+                scale = np.sqrt(1 / (2 * (k + 1)))
+                lo, hi = -30.0, 120.0
+                for _ in range(200):
+                    mid = (lo + hi) / 2
+                    if rice.cdf(10 ** (-mid / 20), np.sqrt(2 * k), scale=scale) > target:
+                        lo = mid
+                    else:
+                        hi = mid
+                want = (lo + hi) / 2
+            cmp(f"margin for {r['a']} {r['dist']} x{br}", r['margin'], want, 1e-4)
+
+
+def main():
+    lab = json.load(open(sys.argv[1]))
+    audit_pathloss(lab['pathloss'])
+    audit_noise(lab['noise'])
+    audit_chain(lab['chain'])
+    audit_budget(lab['budget'])
+    audit_terrain(lab['terrain'])
+    audit_knife(lab['knife'])
+    audit_reflection(lab['reflection'])
+    audit_tworay(lab['tworay'])
+    audit_clutter(lab['clutter'])
+    audit_fading(lab['fading'])
+    print(f"{checks} independent checks, {len(fails)} disagreed")
+    for name, got, want, diff, rel in fails:
+        r = '' if np.isnan(rel) else f"  ({rel * 100:+.3g} %)"
+        print(f"  FAIL {name}\n       lab {got!r}\n       ref {want!r}\n       diff {diff:+.6g}{r}")
+    return 1 if fails else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

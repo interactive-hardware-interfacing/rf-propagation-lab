@@ -10,7 +10,10 @@
 // table the lab interpolates in log frequency. Real P.372 curves are smooth fits to decades of
 // measurement; these are a teaching approximation and the About page says so.
 
-export const K_DBM_HZ = -173.98; // 10 log10(k × 290 × 1000)
+// 10 log10(k T0 x 1000) with k = 1.380649e-23 J/K (exact, SI 2019) and T0 = 290 K. Written out
+// in full rather than rounded to -173.98: the rounding is only 0.005 dB, but every noise figure
+// in the lab is built on this one number and the lab is exact about its other constants.
+export const K_DBM_HZ = -173.97518719422812;
 export const T0 = 290; // the reference temperature the whole dB-noise-figure convention hangs on
 
 /** Noise figure in dB <-> equivalent noise temperature in kelvin. */
@@ -50,13 +53,31 @@ export function externalNoiseFigure(f, env = 'residential') {
 }
 
 /**
- * The noise floor a receiver actually sees: thermal noise raised by whichever of its own noise
- * figure and the external noise dominates. They add in power, not in dB.
+ * The noise floor a receiver actually sees. Noise factors add in power, not in dB.
+ *
+ * With no feedline this is the ITU-R P.372 system noise factor at the antenna terminals,
+ *
+ *     f = f_a + f_rx - 1
+ *
+ * where f_a is defined as T_a/T0, so the one kT₀B that both terms already carry is subtracted.
+ *
+ * Given `feedLoss`, the result is referred instead to the **far side of that feedline**, which is
+ * where the receiver actually sits and where a received power that has already been through the
+ * cable has to be compared with it:
+ *
+ *     f_eff = (f_a - 1)/L + f_rx
+ *
+ * The external noise is attenuated along with the signal, the cable contributes its own thermal
+ * noise, and the receiver adds its figure on top. This is why a lossy receive feedline costs
+ * roughly its own loss when the receiver dominates, and very nearly nothing when the external
+ * noise does — it takes the signal and the noise down together.
  */
-export function noiseFloor(f, bw, nf, env = 'residential') {
+export function noiseFloor(f, bw, nf, env = 'residential', feedLoss = 0) {
   const fa = externalNoiseFigure(f, env);
-  const total = 10 * Math.log10(10 ** (nf / 10) + 10 ** (fa / 10) - 1); // noise factors add, minus the one kT₀B both count
-  return { dBm: thermalNoise(bw, total), nf, fa, total, externalDominates: fa > nf };
+  const L = 10 ** (feedLoss / 10);
+  const fExt = (10 ** (fa / 10) - 1) / L, fRx = 10 ** (nf / 10);
+  const total = 10 * Math.log10(fExt + fRx);
+  return { dBm: thermalNoise(bw, total), nf, fa, total, feedLoss, externalDominates: fExt > fRx - 1 };
 }
 
 /** The weakest signal a receiver can use: its noise floor plus the SNR the mode needs. */

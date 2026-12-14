@@ -284,3 +284,12 @@ body.about-mode .workspace { grid-template-columns: minmax(0, 1fr); }
 .signal-canvas { flex: 1; height: 38px; min-width: 0; }
 .signal-props { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
 .signal-props b { color: var(--ink); }
+
+/* The Systems tab's comparison table. Scrolls sideways on a phone rather than forcing the
+   whole page wider, which is what the smoke test checks for. */
+.table-wrap { overflow-x: auto; }
+.sys-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.sys-table th, .sys-table td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.sys-table th { color: var(--ink-2); font-weight: 600; border-bottom: 1px solid var(--axis); }
+.sys-table td.num, .sys-table th.num { text-align: right; font-family: var(--mono); font-size: 12px; }
+.sys-table tbody tr:last-child td { border-bottom: none; }

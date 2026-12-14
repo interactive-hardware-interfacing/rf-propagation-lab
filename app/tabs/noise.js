@@ -231,7 +231,7 @@ export default {
       { label: 'External noise Fₐ', value: `${this.fa.toFixed(1)} dB`, note: `median for ${N.ENVIRONMENTS.find((e) => e[0] === p.env)[1].toLowerCase()} at ${fmtEng(p.f, 'Hz')}` },
       { label: 'System noise figure', value: `${c.c.nf.toFixed(2)} dB`, note: PLACE_NOTE[this.pa] },
       { label: '  as a temperature', value: `${Math.round(c.c.tSys)} K` },
-      { label: 'Noise floor', value: `${c.floor.toFixed(1)} dBm`, note: `${fmtEng(p.bw, 'Hz')} bandwidth` },
+      { label: 'Noise floor', value: `${c.floor.toFixed(1)} dBm`, note: `${fmtEng(p.bw, 'Hz')} bandwidth, at the antenna terminals — the Budget tab reports its own at the receiver’s input, past the feedline` },
       { label: '  set by', value: c.full.externalDominates ? `external noise (${this.fa.toFixed(0)} dB)` : `the receiver (${c.c.nf.toFixed(1)} dB)` },
       { label: 'Sensitivity', value: `${c.sens.toFixed(1)} dBm`, note: `the floor plus the ${m.snr > 0 ? '+' : ''}${m.snr} dB this mode needs` },
       { label: 'Crossover frequency', value: this.crossover ? fmtEng(this.crossover, 'Hz') : '—', note: 'above here the receiver’s own noise figure is the thing worth improving; below it, nothing in the receiver matters' },

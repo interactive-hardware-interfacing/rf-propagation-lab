@@ -15,8 +15,8 @@ A sibling of [signal-modulation-lab](https://github.com/interactive-hardware-int
 same conventions (share links, assignment links, semester-tagged exports, bench + smoke test
 before every deploy).
 
-> **Build status: v1 in progress.** Five of the seven v1 tabs are done: Budget, Noise, Free
-> space, Ground and Terrain. Fading and Systems are left. See
+> **Build status: v1 complete.** All seven v1 tabs are done: Budget, Noise, Free space, Ground,
+> Terrain, Fading and Systems. Next is Measured (v1.1), then Skywave and Beacons (v1.2). See
 > [`docs/plan.md`](docs/plan.md) for the full design and what lands when.
 
 ## The spine
@@ -38,13 +38,13 @@ Every tab adds or explains **one term**.
 | Path | **Free space** | FSPL against distance; received power against frequency for fixed gain, one dish and two dishes; and effective aperture in square metres, which is where the frequency term actually comes from. | **done** |
 | Path | **Ground** | Two-ray interference with real Fresnel reflection coefficients, the breakpoint and the 40 dB/decade beyond it, loss against receiver height, and the fitted exponent and shadowing spread that measurement gives instead. | **done** |
 | Path | **Terrain** | The path profile with the Earth's bulge added to the ground, clearance as a fraction of the first Fresnel zone, knife-edge diffraction, and what another metre of mast buys. Seeded synthetic terrain, selectable refraction. | **done** |
-| Path | Fading | Rayleigh and Rician, and how much margin a given availability costs. | v1 |
+| Path | **Fading** | Rayleigh, Rician and lognormal tails; a seeded fade record with the margin drawn across it; selection diversity; and what each extra nine of availability costs in reach. | **done** |
 | Path | Measured | Model against measurement, with sample data and an optional `rssi-demo` CSV. | v1.1 |
 | Sky | Skywave | The ionosphere: MUF, LUF, skip zone, D-layer absorption, band openings by hour. | v1.2 |
 | Sky | Beacons | WWV and the NCDXF network as a link-margin meter you can hear. | v1.2 |
 | Sky | Moonbounce | The radar-equation path term, and both lunar ephemerides with the gap between them. | v2 |
 | Systems | Coverage | A draggable receiver, then contours, over seeded synthetic terrain. | v2 |
-| Systems | Systems | All five radios' budgets side by side. | v1 |
+| Systems | **Systems** | All six budgets side by side as a table, their reach over nearly five decades, and each one's sensitivity against the thermal floor. | **done** |
 
 ## Two conventions worth knowing
 
@@ -83,7 +83,44 @@ For the smoke test: `npm install --no-save playwright && npx playwright install 
 | `rf.js` | Free-space loss against the textbook 32.45 dB constant and against the km/MHz form; the 6 dB an octave of distance or frequency costs; aperture falling as 1/f² at fixed gain while a fixed dish gains 6 dB an octave, and the two cancelling; kT₀ = −174 dBm/Hz; **LoRa SF12 landing on the data sheet's −137 dBm** and Wi-Fi's floor sitting the expected 5–10 dB under its spec minimum; external noise dominating on HF and not at 915 MHz; the cascade summing to its own terms; feedline loss costing more at the receiver than the transmitter; range halving for 6 dB; every preset carrying its region and checked year; the Signal card's traces and every audio clip |
 | `about.js` | Every About equation parses in KaTeX strict mode with an explanation and its symbols; every tab has an entry; the numbers the text quotes are the code's |
 | `app.js` | Link sanitizing (hostile notes, unknown keys, prototype pollution), URL helpers, CSV and export names, themes and contrast, issue forms, the tab contract, no innerHTML in `app/`, the page skeleton |
-| `golden.js` | The numbers the tabs show at their defaults, frozen in `bench/golden.json` (`npm run freeze` to update, with the reason in the commit) |
+| `golden.js` | The numbers the tabs show at their defaults, frozen in `bench/golden.json` (`npm run freeze` to update, with the reason in the commit). A change detector, never a correctness claim |
+
+**Where a number in a test is allowed to come from.** A test that was written by running the lab
+and recording what it printed proves only that the lab is consistent with itself. Every numeric
+expectation in `bench/tests/` should be one of: a closed form worked out in the test itself; a
+figure published outside this lab, with its source named in a comment; a round-trip or an
+invariant that holds regardless of the value; or a cross-check between two independent routes to
+the same answer. `bench/golden.json` is the deliberate exception and is treated as a change
+detector rather than evidence of correctness.
+
+### Mutation testing
+
+`npm run mutate` is the check on the checks. It takes a scratch copy of the repo, breaks one
+thing in a core module — a dropped term, a flipped sign, a constant off by a bit — and runs the
+bench. A mutation the bench fails on is *killed*: something was really pinning that behaviour.
+A mutation that survives is a hole, and the report names it.
+
+35 mutations, all killed, and the report distinguishes a weaker outcome: a mutation caught only
+by the frozen golden file, where no check understands the physics and re-freezing golden for an
+unrelated reason would let it through. There are currently none of those.
+
+It verifies the unmutated copy passes before doing anything else, because a mutation harness
+whose baseline is broken reports every mutation as killed and means nothing.
+
+### The independent audit
+
+`npm run verify` re-derives the lab's numbers from scratch in NumPy and SciPy and compares.
+`bench/audit/dump.mjs` writes what the lab says; `bench/audit/ref.py` rebuilds every case from
+its textbook definition, sharing no code and no constants with the JavaScript. Where the lab
+uses a fitted approximation the reference uses the exact function instead — `scipy.special.fresnel`
+against the P.526 knife-edge fit, `scipy.stats.rice` against the integrated Rician density,
+`scipy.stats.norm` against the fitted erfc — and link budgets are rebuilt from noise temperatures
+rather than noise figures, which is the independent route to the same answer.
+
+It currently covers 241 checks across free space, noise, Friis' cascade, the link budget, the
+path profile, knife-edge diffraction, two-ray interference, Fresnel reflection coefficients,
+clutter fitting and all four fading distributions. It needs Python with NumPy and SciPy, so it
+is not part of `npm test`; run it when the physics changes.
 
 `npm run smoke` drives headless Chromium: every slider to both ends, every select and button,
 URL round trips, accessible names, CSV and PNG downloads, the report link, About links, reset,
