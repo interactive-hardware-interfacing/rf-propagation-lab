@@ -1,0 +1,136 @@
+// The About page: what each tab shows, how its numbers are computed, and the equations.
+// Numbers that the tabs and cores own are imported from them, so the text cannot drift from the
+// code; the bench checks every equation parses and every tab has an entry. An equation is
+// [title, TeX, what it says in a sentence or two, [[symbol in TeX, its meaning], ...]].
+
+import { el } from './ui.js';
+import { SEMESTER, REPO } from './version.js';
+import { K_DBM_HZ } from '../core/noise.js';
+import { MODES } from '../core/systems.js';
+
+const S = String.raw;
+
+export const INFO = {
+  budget: {
+    what: 'The whole link, added up in decibels: the transmitter\u2019s power, what the feedline and the path take away, what the antennas give back, and what is left when it arrives. Underneath, the noise floor the receiver is competing against and the sensitivity that follows from it. The waterfall shows every term as a bar starting where the last one ended; the range plot turns the same budget into a distance. The Signal card shows what the carrier is carrying, and where the bandwidth and the required SNR come from.',
+    how: `Free-space loss is the Friis result. The noise floor is kT\u2080B, with kT\u2080 = ${K_DBM_HZ} dBm/Hz at the reference temperature 290 K, raised by whichever of the receiver\u2019s noise figure and the external noise arriving at the antenna is larger (they add as noise factors, not in dB). Sensitivity is that floor plus the SNR the mode needs: ${Object.keys(MODES).length} modes are tabulated, from Q65 at \u221225 dB to Wi-Fi\u2019s fastest rate at +25 dB. Feedline loss at the receiver is charged twice, once against the signal and once into the system noise figure, which is why moving it from one end to the other changes the margin. The Signal card\u2019s traces are drawn far slower than the real thing so the cycles are visible.`,
+    eqs: [
+      ['The link budget', S`P_{rx} = P_{tx} - L_{feed,tx} + G_{tx} - L_{path} - L_{misc} + G_{rx} - L_{feed,rx}`,
+        'Every term in decibels, so the whole chain is one addition. This is the equation the rest of the lab explains: each tab takes one term and says where its value comes from.',
+        [[S`P_{rx}`, 'power arriving at the receiver, dBm'], [S`P_{tx}`, 'power leaving the transmitter, dBm'], [S`L_{feed}`, 'loss in the cable between radio and antenna, dB'], [S`G_{tx},\ G_{rx}`, 'antenna gains, dBi'], [S`L_{path}`, 'everything the path takes away, dB'], [S`L_{misc}`, 'walls, trees, rain and anything else in the way, dB']]],
+      ['Free-space path loss', S`L_{path} = \left(\frac{4\pi d}{\lambda}\right)^{2} \quad\longrightarrow\quad L\,[\mathrm{dB}] = 32.45 + 20\log_{10} d_{\mathrm{km}} + 20\log_{10} f_{\mathrm{MHz}}`,
+        'Nothing absorbs the wave, yet a higher frequency loses more. It does not: a receiving antenna of fixed gain has an aperture A = G\u03bb\u00b2/4\u03c0 that shrinks with the wavelength. Hold the aperture fixed instead, as a dish does, and the higher frequency wins.',
+        [[S`d`, 'distance between the antennas'], [S`\lambda`, 'wavelength, c/f'], [S`f`, 'frequency'], [S`A`, 'effective aperture of the receiving antenna, in square metres']]],
+      ['Noise floor and sensitivity', S`N = -174\ \mathrm{dBm/Hz} + 10\log_{10} B + NF, \qquad S_{\min} = N + \mathrm{SNR}_{req}`,
+        'Thermal noise in a bandwidth B at 290 K, raised by the receiver\u2019s own noise figure. The weakest signal the receiver can use is that floor plus whatever signal-to-noise ratio the mode needs, which is why a narrow, patient mode hears things a fast one cannot.',
+        [[S`N`, 'noise power in the receiver\u2019s bandwidth, dBm'], [S`B`, 'bandwidth, Hz'], [S`NF`, 'noise figure: how much the receiver adds to the noise it was given, dB'], [S`S_{\min}`, 'sensitivity, dBm'], [S`\mathrm{SNR}_{req}`, 'what the mode needs at the detector, dB']]],
+      ['Margin', S`M = P_{rx} - S_{\min}, \qquad \text{the link closes when } M \ge M_{fade}`,
+        'What is left over. A link with no margin works in still air and fails the moment anything moves, which is why the Fading tab exists to say how much slack a given path demands.',
+        [[S`M`, 'margin over sensitivity, dB'], [S`P_{rx}`, 'received power, dBm'], [S`S_{\min}`, 'sensitivity, dBm'], [S`M_{fade}`, 'the margin the path\u2019s fading demands, dB']]],
+    ],
+    look: ['Doubling the distance and doubling the frequency both cost 6 dB, for completely different reasons.', 'Below about 30 MHz the noise floor stops depending on the receiver at all: watch the \u201cset by\u201d readout change as you sweep the frequency.', 'LoRa and Wi-Fi transmit almost the same power. Switch between them and watch the sensitivity, not the power, do the work.'],
+  },
+};
+
+/** A symbol in a variable list: inline KaTeX when it has loaded, the TeX source as text otherwise. */
+function symbol(tex) {
+  const s = el('dt', { class: 'eq-sym' });
+  if (window.katex) {
+    try { window.katex.render(tex, s, { displayMode: false, throwOnError: false, output: 'html' }); } catch { s.textContent = tex; }
+  } else {
+    s.textContent = tex;
+    s.classList.add('eq-sym-fallback');
+  }
+  return s;
+}
+
+/** One equation card: title, the equation (KaTeX when it has loaded, the TeX source as text
+ * otherwise), what it says, and what each symbol stands for. */
+function equation(title, tex, why, vars = []) {
+  const body = el('div', { class: 'eq-tex' });
+  if (window.katex) {
+    try { window.katex.render(tex, body, { displayMode: true, throwOnError: false, output: 'html' }); } catch { body.textContent = tex; }
+  } else {
+    body.textContent = tex;
+    body.classList.add('eq-fallback');
+  }
+  return el('div', { class: 'eq' },
+    el('div', { class: 'eq-title', text: title }),
+    body,
+    why ? el('p', { class: 'eq-why', text: why }) : null,
+    vars.length ? el('dl', { class: 'eq-vars', 'aria-label': 'Symbols' }, ...vars.flatMap(([sym, meaning]) => [symbol(sym), el('dd', { text: meaning })])) : null);
+}
+
+/** Sections after the tabs: conventions, checks, simplifications, source. */
+const GENERAL = [
+  {
+    id: 'conventions', title: 'Conventions used throughout',
+    items: [
+      'Everything is in decibels: dBm for power, dBi for antenna gain, dB for losses and margins. Adding them up is the whole point.',
+      'Frequencies and distances are written with SI prefixes. Sliders that span decades are logarithmic, and say so.',
+      'Regulatory and data-sheet numbers are teaching presets carrying the region they describe and the year they were checked. They are not the regulations.',
+      'Where a tab models the same thing two ways, the full model is the default and the simple one is the option, so the lab is right before it is approximate.',
+    ],
+  },
+  {
+    id: 'models', title: 'How wrong is the simple model?',
+    items: [
+      'Several tabs carry a Simple / Full control. The point is not either answer but the gap between them, which the readout always shows in the same place.',
+      'The full model is always the default: the lab should be right out of the box, and the simplification is something to opt into and watch break.',
+      'Whichever model is not selected is still drawn, faint and dashed, so the gap never needs a click to see.',
+      'The honest answer to \u201cis this model good enough\u201d is always another question: good enough for what? The same approximation can be fine for one number and useless for the next.',
+    ],
+  },
+  {
+    id: 'checks', title: 'How the numbers are checked',
+    items: [
+      'A numerics bench (`npm test`) checks against closed forms: free-space loss against the textbook constant, the noise floor against kT\u2080B, sensitivity against published data-sheet figures, and the budget cascade against the sum of its own terms.',
+      'A golden file holds the numbers every tab shows at its defaults, so a change that moves one is noticed.',
+      'A browser test drives every tab and control in headless Chromium, round-trips every share link, and downloads every export.',
+    ],
+  },
+  {
+    id: 'simplifications', title: 'Deliberate simplifications',
+    items: [
+      'Antennas are a gain number. No patterns, no polarisation, no height-gain: a real antenna is a lab of its own.',
+      'External noise is a coarse table in the style of ITU-R P.372, interpolated in log frequency. The real curves are fits to decades of measurement.',
+      'The link budget is a median. Real links are distributions, which is what the Fading tab is for.',
+      'This is a teaching model, not a planning tool. For siting a real station, use Radio Mobile, Splat! or VOACAP.',
+    ],
+  },
+];
+
+export function renderAbout(tabs, go) {
+  const page = el('article', { class: 'about-page' });
+  const tabLink = (t, text) => { const a = el('a', { href: `?tab=${t.id}`, class: 'link', text }); a.addEventListener('click', (e) => { e.preventDefault(); go(t.id); }); return a; };
+  page.append(
+    el('h1', { text: 'RF Propagation Lab' }),
+    el('p', { text: 'Browser simulations of how a radio signal gets from one antenna to another: the link budget that decides whether it arrives, the noise it competes against, and the paths it takes. The same budget is filled in for AM broadcast, FM broadcast, ham HF, LoRa and Wi-Fi, which is where the six-decade spread in their ranges comes from. Everything runs in the page; no board is needed, and every view can be shared as a link.' }),
+    el('p', { text: `Build: ${SEMESTER}. Exported files carry this tag in their names.` }),
+  );
+  // contents: the tabs in their top-bar groups, then the general sections
+  const nav = el('nav', { class: 'about-nav', 'aria-label': 'On this page' });
+  const groups = new Map();
+  for (const t of tabs) { const g = t.group ?? 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(t); }
+  for (const [g, ts] of groups) nav.append(el('div', { class: 'about-nav-group' }, el('span', { class: 'about-nav-label', text: g }), ...ts.map((t) => el('a', { href: `#about-${t.id}`, text: t.short ?? t.title }))));
+  nav.append(el('div', { class: 'about-nav-group' }, el('span', { class: 'about-nav-label', text: 'Also' }), ...GENERAL.map((sec) => el('a', { href: `#about-${sec.id}`, text: sec.title })), el('a', { href: '#about-source', text: 'Source and reporting' })));
+  page.append(nav);
+  for (const t of tabs) {
+    const info = INFO[t.id];
+    page.append(el('h2', { id: `about-${t.id}` }, el('span', {}, el('span', { class: 'about-group', text: t.group ?? '' }), el('span', { text: t.title })), tabLink(t, 'Open tab →')));
+    if (!info) continue;
+    page.append(
+      el('h3', { text: 'What it shows' }), el('p', { text: info.what }),
+      el('h3', { text: 'How the numbers are computed' }), el('p', { text: info.how }),
+      el('h3', { text: 'Equations' }), ...info.eqs.map((eq) => equation(...eq)),
+      el('h3', { text: 'Look for' }), el('ul', {}, ...info.look.map((l) => el('li', { text: l }))),
+    );
+  }
+  for (const sec of GENERAL) page.append(el('h2', { id: `about-${sec.id}`, text: sec.title }), el('ul', {}, ...sec.items.map((l) => el('li', { text: l }))));
+  page.append(
+    el('h2', { id: 'about-source', text: 'Source, licence and reporting' }),
+    el('p', {}, el('span', { text: 'The lab is plain ES modules with no build step, GPL-2.0, at ' }), el('a', { href: REPO, class: 'link', target: '_blank', rel: 'noopener', text: REPO.replace('https://', '') }), el('span', { text: '. Equations are typeset by KaTeX (MIT licence), shipped with the page so nothing is fetched from elsewhere.' })),
+    el('p', { text: 'Something wrong or unclear? The Report button at the top opens an issue form with a link to the exact view you were looking at. Instructors: the Assignment link panel under the exports makes a link that starts students at a chosen view with a note.' }),
+  );
+  return page;
+}

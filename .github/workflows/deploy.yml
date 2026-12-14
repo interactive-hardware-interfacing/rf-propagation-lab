@@ -1,0 +1,56 @@
+name: Test and deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push to the same branch or PR supersedes an older test run …
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    name: Numerics checks and browser smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node bench/run.js
+      - name: Browser smoke test (every tab and control, no console errors)
+        run: |
+          npm install --no-save playwright@1.47.0 --no-audit --no-fund --loglevel=error
+          npx playwright install --with-deps chromium > /dev/null
+          node bench/smoke.mjs
+
+  deploy:
+    name: Deploy
+    if: github.event_name != 'pull_request'
+    needs: bench
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    # … but a deploy that has started is never cancelled half way (GitHub's advice for Pages)
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v4
