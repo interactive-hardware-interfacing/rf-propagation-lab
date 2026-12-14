@@ -11,6 +11,11 @@
 // measurement; these are a teaching approximation and the About page says so.
 
 export const K_DBM_HZ = -173.98; // 10 log10(k × 290 × 1000)
+export const T0 = 290; // the reference temperature the whole dB-noise-figure convention hangs on
+
+/** Noise figure in dB <-> equivalent noise temperature in kelvin. */
+export const tempFromNf = (nf) => T0 * (10 ** (nf / 10) - 1);
+export const nfFromTemp = (t) => 10 * Math.log10(1 + t / T0);
 
 /** Thermal noise power in dBm for a bandwidth in Hz, with a receiver noise figure in dB. */
 export const thermalNoise = (bw, nf = 0) => K_DBM_HZ + 10 * Math.log10(bw) + nf;
@@ -56,6 +61,30 @@ export function noiseFloor(f, bw, nf, env = 'residential') {
 
 /** The weakest signal a receiver can use: its noise floor plus the SNR the mode needs. */
 export const sensitivity = (floorDbm, snrRequired) => floorDbm + snrRequired;
+
+/**
+ * Friis' noise formula. A chain of stages, each { name, gain, nf } in dB, referred to its input:
+ *
+ *     T_sys = T₁ + T₂/G₁ + T₃/(G₁G₂) + …        T(NF) = T₀ (10^(NF/10) − 1)
+ *
+ * The first stage sets the floor and everything after it is divided by the gain in front of it,
+ * which is the whole argument for putting the preamp at the antenna. A passive loss of L dB is
+ * the stage { gain: −L, nf: +L }: it attenuates the signal and adds exactly enough noise of its
+ * own to leave a resistor at room temperature looking the same from either end.
+ *
+ * Returns the system noise figure, the total gain, and each stage's own contribution in kelvin
+ * as seen at the input — which is what the Noise tab stacks into a bar.
+ */
+export function chain(stages) {
+  let g = 1, tSys = 0;
+  const parts = stages.map((s) => {
+    const t = tempFromNf(s.nf) / g;
+    tSys += t;
+    g *= 10 ** (s.gain / 10);
+    return { name: s.name, gain: s.gain, nf: s.nf, t };
+  });
+  return { parts, tSys, nf: nfFromTemp(tSys), gain: 10 * Math.log10(g) };
+}
 
 /** Sky temperature looking at the Moon, as a coarse table (Moonbounce tab). Kelvin. */
 export const SKY_TEMPERATURE = {

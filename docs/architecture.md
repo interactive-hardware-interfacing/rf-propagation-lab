@@ -118,7 +118,13 @@ the distance and frequency sweeps this lab is full of.
   `linkbudget.budget()` does this, which is why moving a loss from one end to the other changes
   the margin but not the received power. The Budget tab asks the student to notice it.
 - **External noise and receiver noise add as noise factors**, not in dB: `noise.noiseFloor()`
-  sums the linear factors and subtracts the one kT₀B that both of them count.
+  sums the linear factors and subtracts the one kT₀B that both of them count. The same holds
+  inside the receiver: `noise.chain()` evaluates Friis' formula in **noise temperature**, where
+  the terms genuinely add, rather than trying to cascade decibels.
+- **A passive loss is a stage like any other**, with gain −L dB and noise figure +L dB. That one
+  convention makes a feedline, an attenuator and a lossy connector all fall out of the same
+  cascade, and it is why a feedline ahead of everything adds its loss straight onto the system
+  noise figure.
 - **Sensitivity is derived, never stored.** No preset carries a data-sheet sensitivity figure;
   the lab computes it from bandwidth, noise figure and the SNR the mode needs, so a student can
   see where the number on a data sheet comes from. The bench checks the result against the

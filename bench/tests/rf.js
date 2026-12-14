@@ -52,6 +52,42 @@ export function noiseChecks(check, mark) {
   const wifi = N.sensitivity(N.thermalNoise(20e6, 6), 5);
   check('Wi-Fi BPSK floor is better than the −82 dBm spec minimum', wifi < -82, true);
   check('…by the 5–10 dB a real radio spends on implementation', -82 - wifi, 8, 3);
+  mark('noise: Friis’ cascade');
+  // the classic results, each one checkable by hand
+  check('a single stage is its own noise figure', N.chain([{ gain: 10, nf: 4.7 }]).nf, 4.7, 1e-12);
+  check('F = 2 is exactly T₀ above absolute zero', N.tempFromNf(10 * Math.log10(2)), N.T0, 1e-9);
+  check('noise figure and temperature round-trip', N.nfFromTemp(N.tempFromNf(3.3)), 3.3, 1e-12);
+  check('a lossless, noiseless chain adds nothing', N.chain([{ gain: 20, nf: 0 }, { gain: 0, nf: 0 }]).nf, 0, 1e-12);
+  // a passive loss in front of a receiver adds its loss straight onto the receiver's figure
+  check('feedline then radio: NF = L + NF_rx', N.chain([{ gain: -3, nf: 3 }, { gain: 0, nf: 6 }]).nf, 9, 1e-9);
+  check('…for any loss and any radio', N.chain([{ gain: -1.7, nf: 1.7 }, { gain: 0, nf: 11.2 }]).nf, 12.9, 1e-9);
+  // Friis, recomputed here in linear terms from the definition, sharing no code with the core
+  check('matches Friis’ formula computed from the definition', (() => {
+    const st = [{ gain: 17, nf: 0.8 }, { gain: -4.5, nf: 4.5 }, { gain: 0, nf: 7 }];
+    const F = st.map((x) => 10 ** (x.nf / 10)), G = st.map((x) => 10 ** (x.gain / 10));
+    const f = F[0] + (F[1] - 1) / G[0] + (F[2] - 1) / (G[0] * G[1]);
+    return N.chain(st).nf - 10 * Math.log10(f);
+  })(), 0, 1e-12);
+  check('the stage contributions are the total', (() => {
+    const c = N.chain([{ gain: 17, nf: 0.8 }, { gain: -4.5, nf: 4.5 }, { gain: 0, nf: 7 }]);
+    return c.parts.reduce((a, q) => a + q.t, 0) - c.tSys;
+  })(), 0, 1e-9);
+  check('gain is the product of the stages’', N.chain([{ gain: 17, nf: 0.8 }, { gain: -4.5, nf: 4.5 }]).gain, 12.5, 1e-9);
+  // the Noise tab's whole middle card: the same three parts, three ways round
+  const lna = { gain: 20, nf: 0.5 }, feed = { gain: -3, nf: 3 }, radio = { gain: 0, nf: 6 };
+  const mast = N.chain([lna, feed, radio]).nf, atRadio = N.chain([feed, lna, radio]).nf, bare = N.chain([feed, radio]).nf;
+  check('a preamp at the antenna beats one at the radio', atRadio - mast, 2.85, 0.02);
+  check('…and either beats none at all', bare > atRadio && atRadio > mast, true);
+  check('a preamp at the antenna is close to its own noise figure', mast - lna.nf < 0.3, true);
+  check('more preamp gain can only help, never hurt', N.chain([{ gain: 30, nf: 0.5 }, feed, radio]).nf < mast, true);
+  check('with enough gain the chain converges on the preamp alone', N.chain([{ gain: 90, nf: 0.5 }, feed, radio]).nf, 0.5, 1e-6);
+  // the external-noise table has to fall monotonically for the tab's log-f bisection to be valid
+  check('every environment’s external noise falls monotonically with frequency', N.ENVIRONMENTS.every(([k]) => {
+    let prev = Infinity;
+    for (let lf = 5; lf <= 10; lf += 0.01) { const v = N.externalNoiseFigure(10 ** lf, k); if (v > prev + 1e-12) return false; prev = v; }
+    return true;
+  }), true);
+
   mark('noise: external, and where it stops mattering');
   check('external noise is huge at 1 MHz', N.externalNoiseFigure(1e6, 'residential'), 60, 2);
   check('and gone by 1 GHz', N.externalNoiseFigure(1e9, 'residential') < 2, true);

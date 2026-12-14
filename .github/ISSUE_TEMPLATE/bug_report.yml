@@ -15,6 +15,7 @@ body:
       description: As named in the lab's top bar.
       options:
         - Budget
+        - Noise
         - About
         - Whole page / several tabs
     validations:

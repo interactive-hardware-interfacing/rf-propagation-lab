@@ -36,8 +36,8 @@ Running alongside it, a second spine: **how wrong is the simple model?**
 
 | Group | Tab | Phase | Adds to the budget |
 | --- | --- | --- | --- |
-| Link | **Budget** (+ Signal card) | v1 | the whole cascade; B and SNR_req |
-| Link | **Noise** | v1 | N, external noise, sensitivity |
+| Link | **Budget** (+ Signal card) | v1, **built** | the whole cascade; B and SNR_req |
+| Link | **Noise** | v1, **built** | N, external noise, Friis' cascade, sensitivity |
 | Path | **Free space** | v1 | L_path, baseline |
 | Path | **Ground & clutter** | v1 | L_path, real surfaces |
 | Path | **Terrain** | v1 | L_path, obstacles and horizon |

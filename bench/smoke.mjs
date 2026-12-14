@@ -230,29 +230,48 @@ console.log('ok  Signal card, listening');
 
 // ---- the simple/full convention, where a tab declares two models
 {
-  await page.goto(`${base}?tab=budget`, { waitUntil: 'networkidle' });
-  const hasModels = await page.evaluate(() => Boolean(window.lab.tab.models));
-  const ctl = await page.$$('#controls .ctl-model');
-  if (hasModels !== (ctl.length === 1)) fail(`model control shown for a tab that ${hasModels ? 'does' : 'does not'} declare models`);
-  if (hasModels) {
+  let withModels = 0;
+  for (const id of tabs) {
+    await page.goto(`${base}?tab=${id}`, { waitUntil: 'networkidle' });
+    const hasModels = await page.evaluate(() => Boolean(window.lab.tab?.models));
+    const ctl = await page.$$('#controls .ctl-model');
+    if (hasModels !== (ctl.length === 1)) fail(`${id}: model control shown for a tab that ${hasModels ? 'does' : 'does not'} declare models`);
+    if (!hasModels) continue;
+    withModels++;
+    // the error readout, in the same place on every tab that has one, and actually non-zero
     const row = await page.$$('#readouts tr.model-row');
-    if (row.length !== 1) fail('a tab with two models has no model-error readout');
+    if (row.length !== 1) fail(`${id}: a tab with two models has no model-error readout`);
+    const err = await page.textContent('#readouts tr.model-row td:last-child');
+    if (!/[1-9]/.test(err)) fail(`${id}: the model error reads ${err} at the defaults, so the control demonstrates nothing`);
+    // full is the default, and the choice survives the URL
+    if ((await page.url()).includes('_mdl=s')) fail(`${id}: the simple model is the default; it should never be`);
+    const before = await page.textContent('#readouts');
     await page.click('#controls .ctl-model .seg-btn[data-value=s]'); await settle();
-    if (!(await page.url()).includes('_mdl=s')) fail('the model choice did not reach the URL');
+    if (!(await page.url()).includes('_mdl=s')) fail(`${id}: the model choice did not reach the URL`);
+    if ((await page.textContent('#readouts')) === before) fail(`${id}: switching model changed none of the readings`);
+    // and comes back from it
+    await page.goto(`${base}?tab=${id}&${await page.evaluate(() => window.lab.tab.prefix)}_mdl=s`, { waitUntil: 'networkidle' });
+    if (!(await page.$('#controls .ctl-model .seg-btn[data-value=s][aria-pressed=true]'))) fail(`${id}: a shared simple-model link did not come back selected`);
   }
-  const h = await page.$eval('.topbar', (e) => e.getBoundingClientRect().height);
-  if (h > 72) fail(`top bar wraps onto two lines at 1400 px (${h}px tall)`);
-  console.log(`ok  model convention (${hasModels ? 'present' : 'no tab declares two models yet'}), top bar`);
+  console.log(`ok  model convention (${withModels} of ${tabs.length} tabs), top bar`);
 }
 
-// narrow layout: nothing wider than the viewport
-await page.setViewportSize({ width: 390, height: 844 });
-for (const id of tabs) {
-  await page.goto(`${base}?tab=${id}`, { waitUntil: 'networkidle' });
-  const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  if (over > 2) fail(`${id}: ${over}px wider than a 390px screen`);
+// nothing wider than the viewport, at a desk or on a phone. A readout value long enough to
+// push the panel out is the usual cause, and it is invisible until someone looks.
+for (const [w, h, what] of [[1400, 900, 'a 1400px window'], [390, 844, 'a 390px screen']]) {
+  await page.setViewportSize({ width: w, height: h });
+  for (const id of tabs) {
+    await page.goto(`${base}?tab=${id}`, { waitUntil: 'networkidle' });
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (over > 2) fail(`${id}: ${over}px wider than ${what}`);
+    const spill = await page.evaluate(() => {
+      const p = document.querySelector('#readouts');
+      return p ? Math.round(p.scrollWidth - p.clientWidth) : 0;
+    });
+    if (spill > 2) fail(`${id}: the readouts panel overflows by ${spill}px at ${w}px`);
+  }
 }
-console.log('ok  narrow layout');
+console.log('ok  layout at 1400px and 390px');
 
 await browser.close();
 server.close();

@@ -72,7 +72,7 @@ export class Plot {
   }
 
   /** Size the backing store to the element and set up axes. */
-  begin({ x, y, xLabel = '', yLabel = '', ylog = false, xlog = false, equal = false, xTicks, yTicks, yFmt = fmtTick, xFmt = fmtTick, padRight = 12 } = {}) {
+  begin({ x, y, xLabel = '', yLabel = '', ylog = false, xlog = false, equal = false, xTicks, yTicks, yFmt = fmtTick, xFmt = fmtTick, padRight = 12, padLeft = null } = {}) {
     const c = this.canvas, dpr = window.devicePixelRatio || 1;
     const w = Math.max(50, c.clientWidth), h = Math.max(50, c.clientHeight);
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
@@ -81,7 +81,8 @@ export class Plot {
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = COLORS.bg; ctx.fillRect(0, 0, w, h);
     this.w = w; this.h = h; this.ylog = ylog; this.xlog = xlog;
-    const L = yLabel ? 58 : 46, B = xLabel ? 36 : 22, T = 10;
+    // padLeft widens the gutter for row labels drawn outside the plot (bar charts)
+    const L = padLeft ?? (yLabel ? 58 : 46), B = xLabel ? 36 : 22, T = 10;
     let px = { l: L, r: w - padRight, t: T, b: h - B };
     let [x0, x1] = x, [y0, y1] = y;
     if (equal) {

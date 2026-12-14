@@ -15,7 +15,7 @@ A sibling of [signal-modulation-lab](https://github.com/interactive-hardware-int
 same conventions (share links, assignment links, semester-tagged exports, bench + smoke test
 before every deploy).
 
-> **Build status: v1 in progress.** The Budget tab and the shell are done. See
+> **Build status: v1 in progress.** The shell, the Budget tab and the Noise tab are done. See
 > [`docs/plan.md`](docs/plan.md) for the full design and what lands when.
 
 ## The spine
@@ -33,7 +33,7 @@ Every tab adds or explains **one term**.
 | Group | Tab | What it shows | Status |
 | --- | --- | --- | --- |
 | Link | **Budget** | The whole cascade as a waterfall, the range it implies, and a Signal card showing what the carrier carries and where the bandwidth and required SNR come from. | **done** |
-| Link | Noise | kTB, noise figure, the external noise that takes over below 30 MHz, and the sensitivity that follows. | v1 |
+| Link | **Noise** | kTB and noise figure; the external noise that takes over below 30 MHz; Friis' formula as the decision of where to put the preamp; and every mode placed on the 10 log B floor by the SNR it needs. | **done** |
 | Path | Free space | FSPL, and why a higher frequency costs more when nothing is absorbing it. | v1 |
 | Path | Ground & clutter | Two-ray reflection, the breakpoint, log-distance with an exponent and shadowing. | v1 |
 | Path | Terrain | Earth curvature, the radio horizon, Fresnel zones and knife-edge diffraction. | v1 |
@@ -56,7 +56,9 @@ treated as untrusted (`app/sanitize.js`).
 the same place. The full model is the default — the lab should be right out of the box, and the
 simplification is something to opt into and watch break. Whichever model is not selected is
 still drawn, faint and dashed, so the gap never needs a click to see. The shell owns the control
-(`Shell.buildModelControl`); a tab opts in by declaring `models: { simple, full }`.
+(`Shell.buildModelControl`); a tab opts in by declaring `models: { simple, full }`. The Noise tab
+is the first to use it: its simple model is the one on every data sheet, kT₀B + NF, and in a city
+at 3 MHz it is 45 dB optimistic.
 
 ## Running it
 

@@ -168,7 +168,9 @@ body.about-mode .workspace { grid-template-columns: minmax(0, 1fr); }
 .readout-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .readout-table td { padding: 4px 2px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .readout-table td:first-child { color: var(--ink-2); }
-.readout-table td:last-child { text-align: right; font-family: var(--mono); font-size: 12px; white-space: nowrap; padding-left: 8px; }
+/* values wrap rather than push the panel wider: a long one is a readout's problem, not the
+   layout's */
+.readout-table td:last-child { text-align: right; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; padding-left: 8px; }
 .readout-table .warn-row td { border-bottom: 0; padding: 6px 0 2px; text-align: left; font-family: var(--sans); }
 .listen { display: flex; flex-direction: column; gap: 6px; }
 .btn-listen { text-align: left; background: var(--panel); color: var(--ink); border-color: var(--ink-2); }

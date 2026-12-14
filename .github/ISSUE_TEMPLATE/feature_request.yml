@@ -13,6 +13,7 @@ body:
       label: Where it would go
       options:
         - Budget
+        - Noise
         - About
         - Whole page / several tabs
     validations:

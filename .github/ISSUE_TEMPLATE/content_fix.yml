@@ -9,6 +9,7 @@ body:
       label: Where
       options:
         - Budget
+        - Noise
         - About
         - Whole page / several tabs
     validations:

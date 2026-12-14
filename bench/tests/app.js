@@ -57,8 +57,13 @@ export function appChecks(check, mark) {
   }
 
   mark('app: issue forms know every tab');
-  for (const form of ['bug_report.yml', 'wrong_result.yml']) {
+  // every issue form that carries a Tab dropdown, found rather than listed, so a new form is
+  // covered the day it is added
+  const forms = readdirSync(join(ROOT, '.github', 'ISSUE_TEMPLATE')).filter((f) => f.endsWith('.yml'));
+  check('the issue forms were found', forms.length >= 4, true);
+  for (const form of forms) {
     const y = readFileSync(join(ROOT, '.github', 'ISSUE_TEMPLATE', form), 'utf8');
+    if (!/id: (tab|where)\n/.test(y)) continue;
     const missing = TABS.map((t) => t.short ?? t.title).filter((name) => !y.includes(`        - ${name}\n`));
     check(`${form}: the Tab dropdown lists every tab by its top-bar name${missing.length ? ` (missing: ${missing.join(', ')})` : ''}`, missing.length, 0, 0);
   }

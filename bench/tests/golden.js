@@ -24,6 +24,18 @@ function numbers() {
     budget_sens: b.sensitivity, budget_margin: b.margin, budget_maxloss: b.maxPathLoss,
     budget_range_km: LB.maxRange(p) / 1000,
   });
+  // the Noise tab, at its defaults: 144 MHz, SSB, quiet rural, 6 dB radio, 3 dB feedline, no preamp
+  const nm = MODES.ssb, nNone = N.chain([{ gain: -3, nf: 3 }, { gain: 0, nf: 6 }]);
+  const nMast = N.chain([{ gain: 20, nf: 0.5 }, { gain: -3, nf: 3 }, { gain: 0, nf: 6 }]);
+  const nRadio = N.chain([{ gain: -3, nf: 3 }, { gain: 20, nf: 0.5 }, { gain: 0, nf: 6 }]);
+  Object.assign(out, {
+    noise_nf_none: nNone.nf, noise_nf_mast: nMast.nf, noise_nf_radio: nRadio.nf,
+    noise_tsys_none: nNone.tSys,
+    noise_floor_default: N.noiseFloor(144e6, nm.bw, nNone.nf, 'rural').dBm,
+    noise_sens_default: N.sensitivity(N.noiseFloor(144e6, nm.bw, nNone.nf, 'rural').dBm, nm.snr),
+    noise_simple_default: N.thermalNoise(nm.bw, nNone.nf),
+  });
+
   out.fspl_1km_1MHz = P.fspl(1000, 1e6);
   out.noise_125k_6 = N.thermalNoise(125e3, 6);
   out.external_7MHz_res = N.externalNoiseFigure(7e6, 'residential');
