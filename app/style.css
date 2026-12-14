@@ -204,6 +204,20 @@ body.about-mode .workspace { grid-template-columns: minmax(0, 1fr); }
 .about-page .eq-fallback { font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; padding: 4px 0; }
 .about-page .link { font-size: 12.5px; font-weight: 400; }
 
+/* Above the three-column breakpoint the workspace is an application shell: the page itself does
+   not scroll, and each column scrolls on its own. That is what the overflow-y on .panel always
+   intended, but nothing constrained the height, so the flex container simply grew to its content
+   and the whole document scrolled as one — which meant reaching a lower slider dragged the plots
+   off the screen with it.
+
+   Below 1200px the layout reflows into two columns and then one, and the readouts move underneath
+   the plots. A fixed-height shell is wrong there, so the document scrolls normally instead. */
+@media (min-width: 1201px) {
+  body { height: 100vh; height: 100dvh; overflow: hidden; }
+  .workspace { min-height: 0; }
+  .panel, .stage { min-height: 0; overflow-y: auto; }
+}
+
 @media (max-width: 1200px) {
   body.locked .workspace { grid-template-columns: minmax(0, 1fr); }
   .workspace { grid-template-columns: 270px minmax(0, 1fr); }

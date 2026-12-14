@@ -214,9 +214,22 @@ await page.goto(`${base}?tab=about`, { waitUntil: 'networkidle' });
   // the contents list: every link lands on a heading, and the page has no horizontal scroll
   const dead = await page.$$eval('.about-nav a[href^="#"]', (as) => as.filter((a) => !document.getElementById(a.getAttribute('href').slice(1))).map((a) => a.textContent));
   if (dead.length) fail(`About contents: links with no target: ${dead.join(', ')}`);
-  await page.click('.about-nav a[href="#about-simplifications"]');
-  const y = await page.evaluate(() => window.scrollY);
-  if (y < 200) fail(`About contents link did not scroll (scrollY ${y})`);
+  // The page scrolls inside .stage above the three-column breakpoint and inside the window
+  // below it, so assert what actually matters: after following a contents link, the heading it
+  // names is on screen. Checking window.scrollY instead used to pass for the wrong reason.
+  for (const target of ['about-simplifications', 'about-budget']) {
+    await page.goto(`${base}?tab=about`, { waitUntil: 'networkidle' });
+    await page.click(`.about-nav a[href="#${target}"]`);
+    await page.waitForTimeout(250);
+    const seen = await page.evaluate((id) => {
+      const el = document.getElementById(id);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return r.top >= -4 && r.top < window.innerHeight - 40;
+    }, target);
+    if (seen === null) fail(`About contents: #${target} does not exist`);
+    if (seen === false) fail(`About contents: following #${target} did not bring its heading on screen`);
+  }
   console.log('ok  About contents links');
 }
 
@@ -272,6 +285,38 @@ for (const [w, h, what] of [[1400, 900, 'a 1400px window'], [390, 844, 'a 390px 
   }
 }
 console.log('ok  layout at 1400px and 390px');
+
+// Above the three-column breakpoint the workspace is an application shell: the document itself
+// must not scroll, and scrolling the plots must not move the controls. Before this was true,
+// reaching a lower slider dragged the plots off the screen with it.
+await page.setViewportSize({ width: 1440, height: 900 });
+for (const id of tabs) {
+  await page.goto(`${base}?tab=${id}`, { waitUntil: 'networkidle' });
+  const q = await page.evaluate(() => {
+    const panel = document.querySelector('.panel-left');
+    const stage = document.querySelector('.stage');
+    const page$ = document.documentElement.scrollHeight - window.innerHeight;
+    if (!panel || !stage) return { page$, moved: 0, stageScrolled: 0, skip: true };
+    const before = panel.getBoundingClientRect().top;
+    stage.scrollTop = stage.scrollHeight;
+    const scrolled = stage.scrollTop;
+    const moved = Math.abs(panel.getBoundingClientRect().top - before);
+    stage.scrollTop = 0;
+    return { page$, moved, stageScrolled: scrolled, skip: false };
+  });
+  if (q.page$ > 2) fail(`${id}: the document scrolls ${q.page$}px at 1440x900; the workspace should be a fixed-height shell there`);
+  if (!q.skip && q.moved > 1) fail(`${id}: scrolling the plots moved the controls by ${q.moved}px`);
+}
+// and below the breakpoint the document must scroll normally, or the content is unreachable
+await page.setViewportSize({ width: 1100, height: 800 });
+await page.goto(`${base}?tab=budget`, { waitUntil: 'networkidle' });
+{
+  const over = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  if (over <= 0) fail('at 1100px the reflowed layout should scroll the document, not clip it');
+  const clipped = await page.evaluate(() => getComputedStyle(document.body).overflowY);
+  if (clipped === 'hidden') fail('at 1100px the body is still clipped, so the readouts below the plots cannot be reached');
+}
+console.log('ok  application shell above 1200px, document flow below');
 
 await browser.close();
 server.close();
