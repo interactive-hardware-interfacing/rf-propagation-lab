@@ -13,6 +13,13 @@
   "noise_floor_default": -129.105755919431,
   "noise_sens_default": -119.105755919431,
   "noise_simple_default": -131.17788758288393,
+  "terrain_loss_full": 12.351076110229613,
+  "terrain_loss_flat": 9.426724601166306,
+  "terrain_v_full": 0.7695930003690193,
+  "terrain_pinch_full": -0.5441844293146347,
+  "terrain_bulge_mid": 13.243603829854028,
+  "terrain_horizon_30m_km": 22.576093550479456,
+  "terrain_ridge_peak_m": 150,
   "fspl_1km_1MHz": 32.447783221883384,
   "noise_125k_6": -117.01089986991943,
   "external_7MHz_res": 41.55498007254497

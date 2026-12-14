@@ -15,7 +15,7 @@ A sibling of [signal-modulation-lab](https://github.com/interactive-hardware-int
 same conventions (share links, assignment links, semester-tagged exports, bench + smoke test
 before every deploy).
 
-> **Build status: v1 in progress.** The shell, the Budget tab and the Noise tab are done. See
+> **Build status: v1 in progress.** The shell, the Budget, Noise and Terrain tabs are done. See
 > [`docs/plan.md`](docs/plan.md) for the full design and what lands when.
 
 ## The spine
@@ -36,7 +36,7 @@ Every tab adds or explains **one term**.
 | Link | **Noise** | kTB and noise figure; the external noise that takes over below 30 MHz; Friis' formula as the decision of where to put the preamp; and every mode placed on the 10 log B floor by the SNR it needs. | **done** |
 | Path | Free space | FSPL, and why a higher frequency costs more when nothing is absorbing it. | v1 |
 | Path | Ground & clutter | Two-ray reflection, the breakpoint, log-distance with an exponent and shadowing. | v1 |
-| Path | Terrain | Earth curvature, the radio horizon, Fresnel zones and knife-edge diffraction. | v1 |
+| Path | **Terrain** | The path profile with the Earth's bulge added to the ground, clearance as a fraction of the first Fresnel zone, knife-edge diffraction, and what another metre of mast buys. Seeded synthetic terrain, selectable refraction. | **done** |
 | Path | Fading | Rayleigh and Rician, and how much margin a given availability costs. | v1 |
 | Path | Measured | Model against measurement, with sample data and an optional `rssi-demo` CSV. | v1.1 |
 | Sky | Skywave | The ionosphere: MUF, LUF, skip zone, D-layer absorption, band openings by hour. | v1.2 |
@@ -58,7 +58,9 @@ simplification is something to opt into and watch break. Whichever model is not 
 still drawn, faint and dashed, so the gap never needs a click to see. The shell owns the control
 (`Shell.buildModelControl`); a tab opts in by declaring `models: { simple, full }`. The Noise tab
 is the first to use it: its simple model is the one on every data sheet, kT₀B + NF, and in a city
-at 3 MHz it is 45 dB optimistic.
+at 3 MHz it is 45 dB optimistic. Terrain is the clearest case: both models see the same ground
+and compute the same diffraction, and the only difference between them is the Earth's bulge, so
+the error is d₁d₂/2kR and a student can check it by hand.
 
 ## Running it
 

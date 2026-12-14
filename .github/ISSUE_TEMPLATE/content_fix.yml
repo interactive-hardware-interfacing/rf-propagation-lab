@@ -10,6 +10,7 @@ body:
       options:
         - Budget
         - Noise
+        - Terrain
         - About
         - Whole page / several tabs
     validations:

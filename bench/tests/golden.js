@@ -9,6 +9,7 @@ import * as LB from '../../core/linkbudget.js';
 import * as N from '../../core/noise.js';
 import * as P from '../../core/pathloss.js';
 import { byId, MODES } from '../../core/systems.js';
+import * as TE from '../../core/terrain.js';
 
 const FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'golden.json');
 
@@ -34,6 +35,19 @@ function numbers() {
     noise_floor_default: N.noiseFloor(144e6, nm.bw, nNone.nf, 'rural').dBm,
     noise_sens_default: N.sensitivity(N.noiseFloor(144e6, nm.bw, nNone.nf, 'rural').dBm, nm.snr),
     noise_simple_default: N.thermalNoise(nm.bw, nNone.nf),
+  });
+
+  // the Terrain tab, at its defaults: a ridge, seed 4, 150 m of relief, 30 km at 900 MHz,
+  // a 200 m mast to a 20 m one, standard refraction
+  const th = TE.generate('ridge', { seed: 4, relief: 150, n: 400 });
+  const tb = { heights: th, length: 30e3, hTx: 200, hRx: 20, f: 900e6 };
+  const tFull = TE.analyze({ ...tb, flat: false }), tFlat = TE.analyze({ ...tb, flat: true });
+  Object.assign(out, {
+    terrain_loss_full: tFull.loss, terrain_loss_flat: tFlat.loss,
+    terrain_v_full: tFull.v, terrain_pinch_full: tFull.pinch,
+    terrain_bulge_mid: tFull.midBulge,
+    terrain_horizon_30m_km: TE.horizonDistance(30) / 1000,
+    terrain_ridge_peak_m: Math.max(...th),
   });
 
   out.fspl_1km_1MHz = P.fspl(1000, 1e6);

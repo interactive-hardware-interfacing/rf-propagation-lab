@@ -7,6 +7,7 @@ import { el } from './ui.js';
 import { SEMESTER, REPO } from './version.js';
 import { K_DBM_HZ, T0 } from '../core/noise.js';
 import { MODES } from '../core/systems.js';
+import * as T from '../core/terrain.js';
 
 const S = String.raw;
 
@@ -45,6 +46,22 @@ export const INFO = {
         [[S`F_a`, 'external noise factor: everything arriving at the antenna, from the sky and the neighbours'], [S`F_{rx}`, 'the receiving system’s own noise factor, from the formula above'], [S`B`, 'bandwidth, Hz'], [S`N`, 'the noise floor the signal is actually competing against, dBm']]],
     ],
     look: ['Sweep the frequency and watch the crossover: below it a better receiver buys nothing, above it the receiver is the only thing worth improving.', 'Moving the preamp to the antenna is worth several dB at 1296 MHz and almost exactly nothing at 3 MHz. Both are the same formula.', 'Q65 and LoRa SF12 sit below the noise floor on the mode card, which is what spreading and patience buy.', 'The simple model is the figure on every data sheet. At HF it is tens of dB optimistic.'],
+  },
+  terrain: {
+    what: 'The obstruction term, and the tab the simple/full convention is built on. The path profile card draws the terrain with the Earth’s bulge added to it, the ray straight between the two antennas, and the first Fresnel zone around it; the clearance card reduces the whole path to one number per point, clearance divided by F₁; the mast card sweeps the transmitter’s height so you can see what another ten metres would actually buy.',
+    how: `Curvature is handled the way path-profile paper handles it: rather than bend the ray, add the Earth’s bulge d₁d₂/2kR to the terrain and leave the ray straight, so clearances read straight off the plot. k is selectable — ${T.REFRACTION.length} named conditions from sub-refractive to ducting — because 4/3 is a temperate median, not a constant of nature. Diffraction is the ITU-R P.526 single knife-edge approximation at the principal edge, and the tab reports how many other edges are significant rather than pretending there is only ever one. The terrain is generated, not measured: ${T.PRESETS.length} presets built from seeded fractional Brownian motion, with the seed in the share link so a class all sees the same hills. Both models use the same terrain and the same diffraction; the only difference between them is the bulge.`,
+    eqs: [
+      ['The effective Earth', S`h_{bulge} = \frac{d_1 d_2}{2kR}, \qquad d_{horizon} = \sqrt{2kRh} \;\;\longrightarrow\;\; 4.12\sqrt{h_m}\ \mathrm{km}`,
+        'Air’s refractive index falls with height, so a ray bends gently downwards. Under ordinary conditions that almost exactly cancels a third of the Earth’s curvature, which lets you straighten the ray and fatten the Earth instead. The 4.12 is what k = 4/3 leaves behind.',
+        [[S`h_{bulge}`, 'how far the Earth rises above the chord at that point, metres'], [S`d_1,\ d_2`, 'distances to the two ends'], [S`k`, 'effective-radius factor: 4/3 in standard conditions, under 1 on a hot afternoon, 2 or more in a duct'], [S`R`, 'the Earth’s mean radius, 6371 km'], [S`h_m`, 'antenna height above ground in metres, for the rule-of-thumb form']]],
+      ['The first Fresnel zone', S`F_1 = \sqrt{\frac{\lambda d_1 d_2}{d_1 + d_2}}`,
+        'The path is an ellipsoid, not a line: everything within half a wavelength of extra travel arrives close enough in phase to matter. Keeping about 0.6 of that radius clear costs nothing in loss; the remaining 40 % is margin for the ground and the weather to move.',
+        [[S`F_1`, 'radius of the first Fresnel zone at that point, metres'], [S`\lambda`, 'wavelength'], [S`d_1,\ d_2`, 'distances to the two ends']]],
+      ['Knife-edge diffraction', S`v = h\sqrt{\frac{2(d_1 + d_2)}{\lambda d_1 d_2}} = \sqrt{2}\,\frac{h}{F_1}, \qquad J(v) = 6.9 + 20\log_{10}\left(\sqrt{(v - 0.1)^2 + 1} + v - 0.1\right)`,
+        'One obstacle sharp enough to have no top to speak of is the only case with a closed form, and the ITU-R P.526 expression above fits it to a fraction of a dB for v above −0.78. At v = 0 the edge has just touched the ray and the loss is already 6 dB: half the wavefront is gone before anything is in the way.',
+        [[S`v`, 'Fresnel–Kirchhoff diffraction parameter, dimensionless'], [S`h`, 'height of the edge above the ray, positive when it blocks'], [S`F_1`, 'first Fresnel radius at the edge'], [S`J(v)`, 'diffraction loss in dB, added to free-space loss']]],
+    ],
+    look: ['On flat ground at 100 km the simple model loses nothing and the full model loses plenty. All of the difference is the bulge, and d₁d₂/2kR accounts for every metre of it.', 'Raise the mast until the loss reads 6 dB: that is the ray exactly grazing the top of the hill.', 'A lower frequency has a fatter Fresnel zone, so it needs more clearance, not less — the opposite of most people’s intuition.', 'Switch to sub-refractive, k = 0.8, and watch a comfortable path close up. This is why microwave links fail on hot afternoons rather than in storms.'],
   },
 };
 

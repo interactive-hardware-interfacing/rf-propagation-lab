@@ -40,7 +40,7 @@ Running alongside it, a second spine: **how wrong is the simple model?**
 | Link | **Noise** | v1, **built** | N, external noise, Friis' cascade, sensitivity |
 | Path | **Free space** | v1 | L_path, baseline |
 | Path | **Ground & clutter** | v1 | L_path, real surfaces |
-| Path | **Terrain** | v1 | L_path, obstacles and horizon |
+| Path | **Terrain** | v1, **built** | L_path, obstacles and horizon |
 | Path | **Fading** | v1 | fade margin |
 | Path | **Measured** | v1.1 | model vs reality, on the ground |
 | Sky | **Skywave** | v1.2 | L_path beyond the horizon |

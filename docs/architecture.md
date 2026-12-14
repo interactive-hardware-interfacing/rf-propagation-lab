@@ -104,6 +104,17 @@ Three rules the whole lab follows:
 
 ## Numerical notes
 
+**Curvature is drawn, not computed into the ray.** `core/terrain.js` adds the Earth's bulge
+d₁d₂/2kR to the terrain and leaves the ray straight, which is what path-profile paper has always
+done: clearances then read straight off the plot instead of needing a curved-ray intersection.
+It also means the simple model is exactly "the same thing with the bulge set to zero", so the
+Simple / Full error on that tab is purely the curvature's.
+
+**One knife edge, and an honest count of the rest.** Diffraction is the ITU-R P.526 fit at the
+principal edge. `analyze()` also counts how many other edges are significant and the tab warns
+when there is more than one, because a single edge under-reads a multi-hill path. Deygout or
+Epstein–Peterson would be the fix, and is deliberately deferred rather than faked.
+
 **Drawing dense traces.** `Plot.line` draws every sample unless there are more than about six
 per device pixel; then each device-pixel column keeps its first, lowest, highest and last sample
 in order, which draws the same picture as the full trace. `Plot.begin` takes `xlog: true` for

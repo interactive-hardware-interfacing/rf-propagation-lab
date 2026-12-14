@@ -111,7 +111,9 @@ export class Plot {
       const X = Math.round(this.X(v)) + 0.5;
       if (X < px.l - 1 || X > px.r + 1) continue;
       ctx.beginPath(); ctx.moveTo(X, px.t); ctx.lineTo(X, px.b); ctx.stroke();
-      ctx.fillText(xFmt(v), X, px.b + 4);
+      // keep the label on the canvas: the one at the right-hand end would otherwise be clipped
+      const lbl = xFmt(v), half = ctx.measureText(lbl).width / 2;
+      ctx.fillText(lbl, Math.min(Math.max(X, half + 1), w - half - 1), px.b + 4);
     }
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     for (const v of yt) {
@@ -231,6 +233,23 @@ export class Plot {
     ctx.globalAlpha = alpha; ctx.fillStyle = fill;
     ctx.fillRect(Math.min(a, b), Math.min(c, d), Math.abs(b - a), Math.abs(d - c));
     ctx.globalAlpha = 1;
+  }
+
+  /**
+   * Fill between two curves, or between a curve and a constant: terrain under its skyline, a
+   * Fresnel zone around a ray, a margin band. `top` and `bottom` are arrays or numbers.
+   */
+  area(xs, top, bottom, { fill = COLORS.blue, alpha = 0.15 } = {}) {
+    const ctx = this.ctx, at = (v, i) => (typeof v === 'number' ? v : v[i]);
+    if (!xs.length) return;
+    ctx.beginPath();
+    for (let i = 0; i < xs.length; i++) {
+      const X = this.X(xs[i]), Y = this.Y(at(top, i));
+      if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+    }
+    for (let i = xs.length - 1; i >= 0; i--) ctx.lineTo(this.X(xs[i]), this.Y(at(bottom, i)));
+    ctx.closePath();
+    ctx.globalAlpha = alpha; ctx.fillStyle = fill; ctx.fill(); ctx.globalAlpha = 1;
   }
 
   segment(x0, y0, x1, y1, { color = COLORS.ink2, dash = null, width = 1 } = {}) {
