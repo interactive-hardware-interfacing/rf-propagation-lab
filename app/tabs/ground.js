@@ -10,6 +10,7 @@
 
 import * as G from '../../core/ground.js';
 import { fspl, C } from '../../core/pathloss.js';
+import { horizonDistance } from '../../core/terrain.js';
 import { logspace, linspace } from '../../core/num.js';
 import { slider, select, segmented } from '../ui.js';
 import { getNum, getStr, toCsv } from '../state.js';
@@ -182,6 +183,13 @@ export default {
       { label: 'Fitted from the samples', value: `n = ${this.fit.n.toFixed(2)}, σ = ${this.fit.sigma.toFixed(1)} dB`, note: 'least squares on the scatter, which is what a measurement campaign actually produces' },
       { label: 'Log-distance loss here', value: `${G.logDistance(p.d, p.f, n).toFixed(1)} dB`, note: 'the median; half of all locations at this range are worse' },
     );
+    const horizon = horizonDistance(p.ht) + horizonDistance(p.hr);
+    if (p.d > horizon) {
+      out.push({ warn: `Two rays over a flat plane is the wrong model ${km(p.d - horizon)} past the radio horizon (${km(horizon)} for these heights). The Earth curves away under both rays here and the Terrain tab is where that is handled.` });
+    }
+    if (p.f < G.CLUTTER_BAND[0] || p.f > G.CLUTTER_BAND[1]) {
+      out.push({ warn: `The clutter exponents are fitted to mobile and indoor measurements between ${fmtEng(G.CLUTTER_BAND[0], 'Hz')} and ${fmtEng(G.CLUTTER_BAND[1], 'Hz')}. At ${fmtEng(p.f, 'Hz')} the third card is extrapolating somebody else\u2019s data well outside where it was taken.` });
+    }
     if (p.d < this.dBreak) {
       out.push({ warn: `Inside the breakpoint the answer depends on height to within a fraction of a wavelength (${(this.lambda * 100).toFixed(0)} cm here). Treat any single number from this region as one sample of a lobe pattern, not a prediction.` });
     }

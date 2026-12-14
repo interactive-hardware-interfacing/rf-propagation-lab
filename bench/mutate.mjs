@@ -25,6 +25,10 @@ const MUTATIONS = [
   ['core/pathloss.js', 'aperture uses 2pi instead of 4pi', '(4 * Math.PI)', '(2 * Math.PI)'],
   ['core/pathloss.js', 'gain from aperture drops the efficiency', '4 * Math.PI * area * eta', '4 * Math.PI * area'],
 
+  ['core/pathloss.js', 'near-field boundary uses pi not 2pi', 'nearField = (f) => C / f / (2 * Math.PI)', 'nearField = (f) => C / f / Math.PI'],
+  ['core/pathloss.js', 'Fraunhofer distance loses its factor of 2', 'farField = (D, f) => (2 * D * D)', 'farField = (D, f) => (D * D)'],
+  ['core/ground.js', 'log-distance anchored at 1 m whatever the frequency', 'Math.max(1, nearField(f))', '1'],
+  ['core/ground.js', 'clutter band claimed to run from DC', 'CLUTTER_BAND = [30e6, 6e9]', 'CLUTTER_BAND = [0, 6e9]'],
   ['core/noise.js', 'kT0 off by 0.1 dB', 'K_DBM_HZ = -173.97518719422812', 'K_DBM_HZ = -173.87518719422812'],
   ['core/noise.js', 'bandwidth term uses 20log10 not 10log10', 'K_DBM_HZ + 10 * Math.log10(bw)', 'K_DBM_HZ + 20 * Math.log10(bw)'],
   ['core/noise.js', 'noise factors added without removing the shared kT0B', '(10 ** (fa / 10) - 1) / L', '(10 ** (fa / 10)) / L'],

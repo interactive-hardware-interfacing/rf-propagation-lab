@@ -70,7 +70,11 @@ export default {
    */
   reachFor(allowed, f) {
     if (!(allowed > 0)) return 0;
-    if (this.model === 'clutter') return 10 ** ((allowed - fspl(1, f)) / (10 * this.n));
+    if (this.model === 'clutter') {
+      // anchored in the far field; at 1 MHz a 1 m reference is inside the near field
+      const d0 = GR.referenceDistance(f);
+      return d0 * 10 ** ((allowed - fspl(d0, f)) / (10 * this.n));
+    }
     const free = rangeForLoss(allowed, f);
     if (this.model === 'free') return free;
     const dB = GR.breakpoint(this.ht, this.hr, C / f);

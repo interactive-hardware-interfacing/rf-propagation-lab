@@ -248,19 +248,27 @@ def audit_tworay(rows):
         cmp(f"two-ray {tag}: breakpoint", r['breakpoint'], 4 * r['ht'] * r['hr'] / lam, 1e-9)
 
 
+def ref_distance(f):
+    """A log-distance anchor has to sit in the far field. One metre does below about 48 MHz,
+    where lambda/2pi is larger, so the anchor moves out to lambda/2pi there."""
+    return max(1.0, C / f / (2 * np.pi))
+
+
 def audit_clutter(rows):
     for r in rows:
         if r.get('kind') == 'logdistance':
             for q in r['pts']:
-                cmp(f"log-distance n={q['n']} at {q['d']:g}", q['v'], fspl(1, q['f']) + 10 * q['n'] * np.log10(q['d']))
+                d0 = ref_distance(q['f'])
+                cmp(f"log-distance n={q['n']} at {q['d']:g}", q['v'], fspl(d0, q['f']) + 10 * q['n'] * np.log10(q['d'] / d0))
             continue
         ds, ls = np.array(r['ds']), np.array(r['losses'])
         # the lab constrains the intercept to the 1 m free-space value; least squares on the slope
-        x = 10 * np.log10(ds)
-        y = ls - fspl(1, r['f'])
+        d0 = ref_distance(r['f'])
+        x = 10 * np.log10(ds / d0)
+        y = ls - fspl(d0, r['f'])
         n_hat = float(np.sum(x * y) / np.sum(x * x))
         cmp(f"fitted exponent (n={r['n']})", r['fitN'], n_hat, 1e-9)
-        resid = ls - (fspl(1, r['f']) + n_hat * x)
+        resid = ls - (fspl(d0, r['f']) + n_hat * x)
         cmp(f"fitted sigma (sigma={r['sigma']})", r['fitSigma'], float(np.sqrt(np.mean(resid ** 2))), 1e-9)
         # and an unconstrained scipy fit, to confirm the constraint is not hiding anything
         lr = linregress(x, ls)
@@ -309,6 +317,20 @@ def audit_fading(rows):
             cmp(f"margin for {r['a']} {r['dist']} x{br}", r['margin'], want, 1e-4)
 
 
+def audit_boundaries(rows):
+    """Where the models stop applying, computed here from the standard definitions."""
+    for r in rows:
+        if r['kind'] == 'nearField':
+            cmp(f"near field at {r['f']:g}", r['v'], C / r['f'] / (2 * np.pi))
+        elif r['kind'] == 'farField':
+            cmp(f"Fraunhofer for D={r['D']} at {r['f']:g}", r['v'], 2 * r['D'] ** 2 / (C / r['f']))
+        elif r['kind'] == 'refDistance':
+            cmp(f"log-distance anchor at {r['f']:g}", r['v'], ref_distance(r['f']))
+            # and the free-space loss at that anchor is 20log10(2) whenever the boundary binds
+            if r['v'] > 1.0:
+                cmp(f"anchor loss at {r['f']:g} is 20log10(2)", fspl(r['v'], r['f']), 20 * np.log10(2), 1e-9)
+
+
 def main():
     lab = json.load(open(sys.argv[1]))
     audit_pathloss(lab['pathloss'])
@@ -321,6 +343,7 @@ def main():
     audit_tworay(lab['tworay'])
     audit_clutter(lab['clutter'])
     audit_fading(lab['fading'])
+    audit_boundaries(lab['boundaries'])
     print(f"{checks} independent checks, {len(fails)} disagreed")
     for name, got, want, diff, rel in fails:
         r = '' if np.isnan(rel) else f"  ({rel * 100:+.3g} %)"

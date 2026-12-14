@@ -10,14 +10,14 @@
 //
 // The middle card draws all three at once, because the sign of that slope is the whole lesson.
 
-import { fspl, aperture, gainFromAperture, rangeForLoss, C } from '../../core/pathloss.js';
+import { fspl, aperture, gainFromAperture, rangeForLoss, nearField, farField, C } from '../../core/pathloss.js';
 import { logspace } from '../../core/num.js';
 import { slider, segmented } from '../ui.js';
 import { getNum, getStr, toCsv } from '../state.js';
 import { COLORS, fmtEng } from '../plot.js';
 
 const km = (m) => (m >= 1e3 ? `${+(m / 1e3).toPrecision(3)} km` : `${+m.toPrecision(3)} m`);
-const AREA = (a) => (a >= 1 ? `${a.toPrecision(3)} m²` : a >= 1e-4 ? `${(a * 1e4).toPrecision(3)} cm²` : `${(a * 1e6).toPrecision(3)} mm²`);
+const AREA = (a) => (a >= 0.01 ? `${a.toPrecision(3)} m²` : a >= 1e-6 ? `${(a * 1e4).toPrecision(3)} cm²` : `${(a * 1e6).toPrecision(3)} mm²`);
 const ARRANGEMENTS = [['gg', 'Fixed gain at both ends'], ['gd', 'A dish at the receiver'], ['dd', 'Dishes at both ends']];
 const MARK = [1e6, 1e8, 1e10]; // three widely spaced references; the bold curve is the one selected
 
@@ -154,8 +154,18 @@ export default {
       { label: 'Dish gain here', value: `${this.dishGain.toFixed(1)} dBi`, note: 'rises 6 dB every time the frequency doubles, which is the f² that cancels the path loss' },
       { label: 'Range at 140 dB of loss', value: km(rangeForLoss(140, p.f)), note: 'a rule-of-thumb budget, to compare frequencies by' },
     );
+    // Friis is a far-field result; below these distances the number above is arithmetic only
+    const nf = nearField(p.f);
+    if (p.d < nf) {
+      out.push({ warn: `${km(p.d)} is inside the near field at this frequency (\u03bb/2\u03c0 = ${km(nf)}). Friis does not apply here, and the loss it reports \u2014 ${this.loss.toFixed(1)} dB \u2014 ${this.loss < 0 ? 'is negative, which is a path that amplifies' : 'is not a path loss in any useful sense'}.` });
+    }
+    const ff = farField(this.dish, p.f);
+    if (this.arr !== 'gg' && p.d < ff) {
+      out.push({ warn: `A ${this.dish.toFixed(2)} m dish does not have its ${this.dishGain.toFixed(0)} dBi until about ${km(ff)} away (2D\u00b2/\u03bb). Closer than that the beam has not formed and the gain figure is optimistic.` });
+    }
     if (this.dish < 3 * this.lambda) {
-      out.push({ warn: `A ${this.dish.toFixed(2)} m dish is only ${(this.dish / this.lambda).toFixed(1)} wavelengths across. Aperture theory needs a reflector several wavelengths wide; below that it stops being a dish and the gain figure is optimistic.` });
+      const across = this.dish / this.lambda;
+      out.push({ warn: `A ${this.dish.toFixed(2)} m dish is only ${across < 0.1 ? across.toPrecision(2) : across.toFixed(1)} wavelengths across. Aperture theory needs a reflector several wavelengths wide; below that it stops being a dish and the gain figure is optimistic.` });
     }
     if (this.arr === 'dd') {
       out.push({ warn: 'Dishes at both ends get better with frequency — on paper. Beamwidth narrows with the same f², so a link that gains 20 dB a decade also needs pointing a hundred times more accurately.' });

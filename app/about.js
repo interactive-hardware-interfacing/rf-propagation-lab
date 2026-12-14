@@ -191,6 +191,19 @@ const GENERAL = [
     ],
   },
   {
+    id: 'boundaries', title: 'Where each model stops',
+    items: [
+      'Free space is a far-field result. Inside \u03bb/2\u03c0 of the antenna there is no propagating wave to speak of, and the Friis expression passes through 0 dB at \u03bb/4\u03c0 and reports gain below that. The lab says so rather than hiding it, because the number it prints there is arithmetic and not propagation.',
+      'An antenna does not have its quoted gain until about 2D\u00b2/\u03bb away. A 30 m dish at 100 GHz has not formed its beam for 600 km.',
+      'Two rays over a flat plane is a line-of-sight model. Past the radio horizon the Earth curves away under both rays and the Terrain tab is where that belongs.',
+      'The clutter exponents come from mobile and indoor measurement campaigns between roughly 30 MHz and 6 GHz. Outside that band the third card on the Ground tab is extrapolating somebody else\u2019s data. Its reference distance is pinned to the far field for the same reason.',
+      'A single knife edge describes one sharp isolated obstacle. With several significant edges it under-reads; deep in the shadow, past about v = 5, the edge\u2019s own shape and everything scattering in from the sides matter more than the model does.',
+      'Diffraction round the Earth itself is smooth-sphere, not knife-edge, and a sphere diffracts far more than a ridge of the same height. Beyond the horizon this lab is optimistic, and past a few hundred kilometres nothing reaches by diffraction at all.',
+      'The external-noise table ends at 1 GHz and is held flat above it. Above a few GHz the sky is quieter than that, and above about 10 GHz water vapour makes it noisier again; neither is modelled.',
+      'Selection diversity assumes the branches fade independently, which is the most optimistic assumption in the lab. Real branches are correlated and buy less.',
+    ],
+  },
+  {
     id: 'simplifications', title: 'Deliberate simplifications',
     items: [
       'Antennas are a gain number. No patterns, no polarisation, no height-gain: a real antenna is a lab of its own.',

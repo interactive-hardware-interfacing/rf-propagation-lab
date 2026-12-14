@@ -170,6 +170,29 @@ the distance and frequency sweeps this lab is full of.
   see where the number on a data sheet comes from. The bench checks the result against the
   published figure instead (LoRa SF12 lands on −137 dBm).
 
+## Model boundaries
+
+Every model here has a domain, and a model evaluated outside its domain still returns a number.
+The audit pass that added this section found four places where the lab did exactly that, one of
+which was changing displayed results rather than just edge cases:
+
+- **Friis below the near field.** `fspl` passes through 0 dB at λ/4π and goes negative inside
+  that — a path that amplifies. Reachable on three tabs, because their distance sliders start at
+  1 m while their frequency sliders start at 100 kHz, where λ is 3 km.
+- **A log-distance model anchored at 1 m.** `logDistance` referenced free space at a flat 1 m,
+  so below about 48 MHz the whole curve was built on a negative number. At 1 MHz that moved the
+  clutter prediction by 30 dB. The anchor is now `max(1 m, λ/2π)`, where the free-space
+  reference loss is 20 log₁₀(2) = 6.02 dB at any frequency, and the n = 2 identity still holds
+  exactly. Above 48 MHz nothing changed. The same 1 m anchor was repeated in the Fading and
+  Systems tabs and is fixed there too.
+- **Two rays past the radio horizon**, and **the external-noise table above 1 GHz**, both of
+  which are now stated in the readouts rather than silently extrapolated.
+
+The lab's response to a boundary is to say where it is, not to clamp the output. Clamping would
+produce a plausible number from an inapplicable model, which is the failure this whole pass was
+looking for. `nearField` and `farField` live in `core/pathloss.js`, `referenceDistance` and
+`CLUTTER_BAND` in `core/ground.js`, and the About page carries the list in words.
+
 ## Three layers, and what each one is worth
 
 The bench, the audit and the mutation harness answer different questions, and the weakest of the

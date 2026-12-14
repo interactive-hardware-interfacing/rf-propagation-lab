@@ -203,7 +203,10 @@ export default {
         : { label: 'Radio horizon', value: 'none', note: 'a flat Earth has no horizon: this is the first thing the simple model gets wrong, and it gets it wrong by an infinite amount' },
     );
     if (this.model === 'f' && p.length > a.horizonTx + a.horizonRx) {
-      out.push({ warn: `The path is ${km(p.length - a.horizonTx - a.horizonRx)} longer than the radio horizon. Diffraction round the bulge is carrying the whole link, and beyond a few hundred km this model runs out: that is what the Skywave tab is for.` });
+      out.push({ warn: `The path is ${km(p.length - a.horizonTx - a.horizonRx)} longer than the radio horizon. What is obstructing it is the Earth itself, and a knife edge is the wrong shape for that \u2014 a smooth sphere diffracts far more than a sharp ridge of the same height, so this loss is optimistic. Past a few hundred km nothing reaches by diffraction at all, which is what the Skywave tab is for.` });
+    }
+    if (a.v > 5) {
+      out.push({ warn: `v = ${a.v.toFixed(1)} is deep in the shadow, where a single ideal knife edge stops describing anything real: the edge\u2019s own shape matters, and so does everything scattering in from the sides. Treat ${a.loss.toFixed(0)} dB as a model\u2019s opinion, not a prediction.` });
     }
     if (a.edges > 1) {
       out.push({ warn: `${a.edges} obstacles are significant, and a single knife edge only accounts for the worst. The real loss is higher — a Deygout or Epstein–Peterson construction would add the others.` });

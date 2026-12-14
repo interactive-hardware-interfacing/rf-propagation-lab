@@ -22,6 +22,19 @@ export function fspl(d, f) {
 /** The same thing from the textbook constant, for the bench to check against. */
 export const fsplKmMHz = (dKm, fMHz) => 32.44778322188338 + 20 * Math.log10(dKm) + 20 * Math.log10(fMHz);
 
+/**
+ * Where Friis starts to apply. Below these distances the expression above still returns a
+ * number, and that number is meaningless: at d = λ/4π it passes through zero, and closer still
+ * it reports a path that amplifies. The far field is the model's domain, not a detail.
+ *
+ *   nearField(f)    λ/2π, the reactive near-field boundary of an electrically small antenna.
+ *                   Inside it there is no propagating wave to speak of.
+ *   farField(D, f)  2D²/λ, the Fraunhofer distance of an aperture D across. Inside it the beam
+ *                   has not formed and the antenna does not have its quoted gain yet.
+ */
+export const nearField = (f) => C / f / (2 * Math.PI);
+export const farField = (D, f) => (2 * D * D) / (C / f);
+
 /** Effective aperture of an antenna of gain G (linear) at frequency f, in m². */
 export const aperture = (gain, f) => gain * (C / f) ** 2 / (4 * Math.PI);
 

@@ -12,7 +12,7 @@ import * as G from '../../core/ground.js';
 import * as F from '../../core/fading.js';
 import { SYSTEMS, MODES } from '../../core/systems.js';
 
-const out = { pathloss: [], noise: [], chain: [], budget: [], terrain: [], knife: [], tworay: [], reflection: [], clutter: [], fading: [] };
+const out = { pathloss: [], noise: [], chain: [], budget: [], terrain: [], knife: [], tworay: [], reflection: [], clutter: [], fading: [], boundaries: [] };
 
 for (const [d, f] of [[1e3, 1e6], [1e4, 9e8], [3.844e8, 1.296e9], [1, 1e10]]) {
   out.pathloss.push({ d, f, fspl: P.fspl(d, f), aperture_iso: P.aperture(1, f), range140: P.rangeForLoss(140, f) });
@@ -91,5 +91,11 @@ for (const [sigma, a] of [[8, 0.99], [6, 0.999], [10, 0.9]]) out.fading.push({ k
 for (const [dist, k, sigma, branches, a] of [['rayleigh', 0, 8, 1, 0.99], ['rayleigh', 0, 8, 2, 0.99], ['rayleigh', 0, 8, 3, 0.999], ['rician', 6, 8, 2, 0.99], ['shadow', 0, 8, 2, 0.99]]) {
   out.fading.push({ kind: 'marginFor', dist, k, sigma, branches, a, margin: F.marginFor(a, { dist, k, sigma, branches }) });
 }
+
+for (const f of [1e5, 1e6, 1e7, 4.77e7, 1e8, 9e8, 1e10]) {
+  out.boundaries.push({ kind: 'nearField', f, v: P.nearField(f) });
+  out.boundaries.push({ kind: 'refDistance', f, v: G.referenceDistance(f) });
+}
+for (const [D, f] of [[1.2, 2.4e9], [30, 1e11], [30, 1e9], [0.05, 1e11]]) out.boundaries.push({ kind: 'farField', D, f, v: P.farField(D, f) });
 
 process.stdout.write(JSON.stringify(out, null, 1));

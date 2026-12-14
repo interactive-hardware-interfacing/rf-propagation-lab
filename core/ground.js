@@ -32,7 +32,7 @@
 // n and σ are measured, not derived. The values here are the usual textbook ranges; they are
 // teaching figures, and the About page says so.
 
-import { fspl, C } from './pathloss.js';
+import { fspl, nearField, C } from './pathloss.js';
 import { mulberry32, gaussian } from './rng.js';
 
 // --- just enough complex arithmetic for one reflection coefficient ---------------------------
@@ -103,6 +103,13 @@ export function twoRay({ d, f, ht, hr, surface = 'average', pol = 'h' }) {
 /** The far-field asymptote: 40 dB/decade, and no frequency in it anywhere. */
 export const twoRayAsymptote = (d, ht, hr) => -20 * Math.log10((ht * hr) / (d * d));
 
+/**
+ * The band these empirical models come from. Log-distance exponents and shadowing spreads are
+ * fitted to mobile and indoor measurement campaigns, essentially all of them between about
+ * 30 MHz and 6 GHz. Outside that the numbers are an extrapolation of somebody else's data.
+ */
+export const CLUTTER_BAND = [30e6, 6e9];
+
 /** Measured path-loss exponents and shadowing spreads. Teaching ranges, not a standard. */
 export const CLUTTER = [
   ['free', 'Free space', 2.0, 0],
@@ -113,8 +120,17 @@ export const CLUTTER = [
   ['indoor', 'Indoor, office', 3.0, 7],
 ];
 
+/**
+ * The reference distance a log-distance model is anchored at. One metre is the usual choice and
+ * is what this returns across VHF and up — but at 1 MHz one metre is deep inside the near field,
+ * where free-space loss is negative and the anchor is nonsense. Below about 48 MHz the reference
+ * moves out to λ/2π instead, where the free-space reference loss is 20 log₁₀(2) = 6.02 dB at
+ * any frequency.
+ */
+export const referenceDistance = (f) => Math.max(1, nearField(f));
+
 /** Log-distance path loss: free space to d0, then 10n log10(d/d0). */
-export const logDistance = (d, f, n, d0 = 1) => fspl(d0, f) + 10 * n * Math.log10(Math.max(d, d0) / d0);
+export const logDistance = (d, f, n, d0 = referenceDistance(f)) => fspl(d0, f) + 10 * n * Math.log10(Math.max(d, d0) / d0);
 
 /**
  * Synthetic measurements: the log-distance median with lognormal shadowing on top. Seeded, so a
@@ -126,7 +142,7 @@ export function samples(ds, f, n, sigma, seed = 1) {
 }
 
 /** Least-squares fit of n to (distance, loss) pairs, with d0 = 1 m. Returns n and the residual σ. */
-export function fitExponent(ds, losses, f, d0 = 1) {
+export function fitExponent(ds, losses, f, d0 = referenceDistance(f)) {
   const l0 = fspl(d0, f);
   let sxx = 0, sxy = 0;
   for (let i = 0; i < ds.length; i++) {

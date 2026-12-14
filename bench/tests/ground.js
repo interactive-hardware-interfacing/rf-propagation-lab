@@ -9,7 +9,7 @@
 // converge to — including the part students never believe, that the frequency drops out.
 
 import * as G from '../../core/ground.js';
-import { fspl, aperture, gainFromAperture, C } from '../../core/pathloss.js';
+import { fspl, aperture, gainFromAperture, nearField, farField, C } from '../../core/pathloss.js';
 
 export function groundChecks(check, mark) {
   mark('free space: it is the antenna, not the journey');
@@ -27,6 +27,49 @@ export function groundChecks(check, mark) {
   check('fixed gain at both ends: a decade of frequency costs 20 dB', slope(fixed, fixed)(1e4, 1e10) - slope(fixed, fixed)(1e4, 1e9), -20, 1e-9);
   check('a dish at one end: frequency stops mattering', slope(fixed, dish)(1e4, 1e10) - slope(fixed, dish)(1e4, 1e9), 0, 1e-9);
   check('dishes at both ends: a decade of frequency gains 20 dB', slope(dish, dish)(1e4, 1e10) - slope(dish, dish)(1e4, 1e9), 20, 1e-9);
+
+  mark('free space: where the model stops applying');
+  // Friis passes through zero loss at d = lambda/4pi and reports a path that amplifies below it.
+  // That is the formula being evaluated outside its domain, and the lab has to know where that is.
+  check('free-space loss is exactly 0 dB at \u03bb/4\u03c0', fspl((C / 1e6) / (4 * Math.PI), 1e6), 0, 1e-9);
+  check('\u2026and goes negative closer in, which is why the boundary matters', fspl(1, 1e6) < 0, true);
+  check('the near-field boundary is \u03bb/2\u03c0', nearField(1e6), (C / 1e6) / (2 * Math.PI), 1e-12);
+  // at lambda/2pi the free-space loss is 20log10(2), at every frequency without exception
+  for (const f of [1e5, 1e6, 1e8, 1e10]) {
+    check(`free-space loss at the near-field boundary is 6.02 dB at ${f / 1e6} MHz`, fspl(nearField(f), f), 20 * Math.log10(2), 1e-9);
+  }
+  check('the Fraunhofer distance is 2D\u00b2/\u03bb', farField(1.2, 2.4e9), (2 * 1.2 ** 2) / (C / 2.4e9), 1e-12);
+  check('a bigger dish needs more room to form its beam', farField(30, 1e9) > farField(1.2, 1e9), true);
+  check('\u2026and so does a higher frequency', farField(1.2, 1e10) > farField(1.2, 1e9), true);
+
+  mark('clutter: the model is anchored in the far field');
+  check('above 48 MHz the anchor is the usual 1 m', G.referenceDistance(9e8), 1, 0);
+  check('at 1 MHz 1 m is inside the near field, so the anchor moves out', G.referenceDistance(1e6), nearField(1e6), 1e-12);
+  check('the anchor is never inside the near field, at any frequency the lab allows', (() => {
+    for (let lf = 5; lf <= 10; lf += 0.05) {
+      const f = 10 ** lf;
+      if (G.referenceDistance(f) < nearField(f) - 1e-9) return false;
+      if (fspl(G.referenceDistance(f), f) < 0) return false;
+    }
+    return true;
+  })(), true);
+  // the n = 2 identity has to survive the anchor moving, or the anchor is doing something wrong
+  for (const f of [1e6, 1e7, 1e8, 9e8]) {
+    check(`an exponent of 2 is still free space at ${f / 1e6} MHz`, G.logDistance(5000, f, 2), fspl(5000, f), 1e-9);
+  }
+  check('clutter never predicts less loss than free space', (() => {
+    for (const f of [1e6, 1e8, 2.4e9]) {
+      for (const [, , n] of G.CLUTTER) {
+        for (let ld = 1; ld <= 5; ld += 0.1) {
+          const d = 10 ** ld;
+          if (d < G.referenceDistance(f)) continue;
+          if (G.logDistance(d, f, n) < fspl(d, f) - 1e-9) return false;
+        }
+      }
+    }
+    return true;
+  })(), true);
+  check('the clutter band is stated, and it is the VHF-to-6-GHz range these models come from', G.CLUTTER_BAND[0] === 30e6 && G.CLUTTER_BAND[1] === 6e9, true);
 
   mark('ground: the reflection itself');
   for (const [id] of G.SURFACES) {

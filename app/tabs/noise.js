@@ -238,6 +238,9 @@ export default {
       { label: 'Preamp: antenna vs radio', value: `${(radio.c.nf - mast.c.nf).toFixed(2)} dB`, note: 'how much lower the system noise figure is with the preamp at the antenna instead of at the radio' },
       { label: 'Preamp: antenna vs none', value: `${(none.c.nf - mast.c.nf).toFixed(2)} dB`, note: 'against the same chain with no preamp at all' },
     );
+    if (p.f > 1e9) {
+      out.push({ warn: `The external-noise table ends at 1 GHz and is held flat above it, so the F\u2090 shown here is an extrapolation. Above a few GHz the sky gets quieter than this, and above about 10 GHz water vapour makes it noisier again \u2014 neither is modelled.` });
+    }
     if (c.full.externalDominates) {
       out.push({ warn: `At ${fmtEng(p.f, 'Hz')} the noise arriving at the antenna is ${(this.fa - c.c.nf).toFixed(0)} dB above the receiver’s own. Moving the preamp, or buying a quieter one, changes the floor by ${(radio.full.dBm - mast.full.dBm).toFixed(2)} dB — a better antenna or a quieter site is the only thing that helps here.` });
     }
