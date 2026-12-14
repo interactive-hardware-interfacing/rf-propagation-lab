@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process';
 
 import { makeRunner } from './harness.js';
 import { pathlossChecks, noiseChecks, budgetChecks, signalChecks } from './tests/rf.js';
+import { groundChecks } from './tests/ground.js';
 import { terrainChecks } from './tests/terrain.js';
 import { aboutChecks } from './tests/about.js';
 import { appChecks } from './tests/app.js';
@@ -27,6 +28,7 @@ pathlossChecks(check, mark);
 noiseChecks(check, mark);
 budgetChecks(check, mark);
 signalChecks(check, mark);
+groundChecks(check, mark);
 terrainChecks(check, mark);
 await aboutChecks(check, mark);
 appChecks(check, mark);

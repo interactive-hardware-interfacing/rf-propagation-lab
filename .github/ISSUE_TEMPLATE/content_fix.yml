@@ -10,6 +10,8 @@ body:
       options:
         - Budget
         - Noise
+        - Free space
+        - Ground
         - Terrain
         - About
         - Whole page / several tabs

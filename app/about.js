@@ -8,6 +8,7 @@ import { SEMESTER, REPO } from './version.js';
 import { K_DBM_HZ, T0 } from '../core/noise.js';
 import { MODES } from '../core/systems.js';
 import * as T from '../core/terrain.js';
+import * as G from '../core/ground.js';
 
 const S = String.raw;
 
@@ -62,6 +63,41 @@ export const INFO = {
         [[S`v`, 'Fresnel–Kirchhoff diffraction parameter, dimensionless'], [S`h`, 'height of the edge above the ray, positive when it blocks'], [S`F_1`, 'first Fresnel radius at the edge'], [S`J(v)`, 'diffraction loss in dB, added to free-space loss']]],
     ],
     look: ['On flat ground at 100 km the simple model loses nothing and the full model loses plenty. All of the difference is the bulge, and d₁d₂/2kR accounts for every metre of it.', 'Raise the mast until the loss reads 6 dB: that is the ray exactly grazing the top of the hill.', 'A lower frequency has a fatter Fresnel zone, so it needs more clearance, not less — the opposite of most people’s intuition.', 'Switch to sub-refractive, k = 0.8, and watch a comfortable path close up. This is why microwave links fail on hot afternoons rather than in storms.'],
+  },
+  freespace: {
+    what: 'The baseline the rest of the Path group is measured against, and an answer to the question everyone asks about Friis: if nothing out there absorbs anything, why does a higher frequency cost more? The first card is the familiar 20 dB per decade of distance. The second draws received power against frequency three times over — fixed gain at both ends, a dish at one end, dishes at both — and the slope comes out negative, flat and positive. The third gives the reason in square metres.',
+    how: `Free-space loss is the Friis result, computed from 20 log₁₀ d + 20 log₁₀ f − 147.55, where the constant is 20 log₁₀(4π/c). Effective aperture is A = Gλ²/4π and a dish's gain is the same relation read backwards, G = 4πAη/λ², with the efficiency η adjustable because a real reflector never catches all of its own area. Nothing on this tab is approximated: it is all one equation seen from three directions.`,
+    eqs: [
+      ['Free-space loss', S`L = \left(\frac{4\pi d}{\lambda}\right)^{2} = \left(\frac{4\pi d f}{c}\right)^{2}`,
+        'The ratio of transmitted to received power between two isotropic antennas. The wave is not attenuated by anything; the power simply spreads over a sphere that grows as the square of the distance. That accounts for the d, and for nothing else in the expression.',
+        [[S`L`, 'path loss as a power ratio, usually quoted in dB'], [S`d`, 'distance between the antennas'], [S`\lambda`, 'wavelength'], [S`f`, 'frequency'], [S`c`, 'speed of light']]],
+      ['Where the frequency actually comes from', S`A_{e} = \frac{G\lambda^{2}}{4\pi}, \qquad P_{rx} = P_{tx}\,G_{tx}\,\frac{A_{e,rx}}{4\pi d^{2}}`,
+        'An antenna of a given gain has an effective collecting area that shrinks with the square of the wavelength. The frequency term in the loss is that shrinkage, written on the wrong side of the equation. It is a property of the antenna, not of the journey.',
+        [[S`A_{e}`, 'effective aperture: the area of wavefront the antenna collects, in square metres'], [S`G`, 'gain as a ratio, not in dB'], [S`\lambda`, 'wavelength'], [S`P_{rx},\ P_{tx}`, 'received and transmitted power'], [S`d`, 'distance between the antennas']]],
+      ['Friis written in apertures instead', S`\frac{P_{rx}}{P_{tx}} = \frac{A_{tx}A_{rx}}{\lambda^{2} d^{2}}, \qquad G = \frac{4\pi A \eta}{\lambda^{2}}`,
+        'Hold the physical apertures fixed — two dishes of a given diameter — and the same physics says a shorter wavelength is better, by 20 dB per decade rather than worse by 20. Nothing has changed but which quantity is being held constant, which is the whole point of the middle card.',
+        [[S`A_{tx},\ A_{rx}`, 'effective apertures at the two ends, in square metres'], [S`\lambda`, 'wavelength'], [S`d`, 'distance between the antennas'], [S`\eta`, 'aperture efficiency: how much of a reflector’s physical area it really uses, typically 0.5 to 0.7']]],
+    ],
+    look: ['Doubling the distance and doubling the frequency each cost 6 dB, and only one of them is about the path.', 'With dishes at both ends, going up a decade in frequency gains 20 dB — which is how deep-space links ended up where they are.', 'The capture area of an isotropic antenna at 10 GHz is about 7 mm². That number is the entire frequency term.', 'A dish only gains with frequency while it is still many wavelengths across; the readouts say when it is not.'],
+  },
+  ground: {
+    what: 'What a real surface does to the free-space answer, in two incompatible ways. The ground is a mirror, which can be computed exactly: the first card shows the interference lobes close in, the breakpoint, and the 40 dB per decade beyond it, and the second shows the same pattern against receiver height, which is why half a metre can be worth 20 dB. The ground also has buildings on it, which cannot be computed at all — the third card is the fitted exponent and the shadowing spread that measurement actually produces.',
+    how: `The two-ray model sums the direct and reflected fields as complex amplitudes, with a real Fresnel reflection coefficient rather than an assumed perfect mirror: the complex permittivity is ε_c = ε_r − j·60λσ, and ${G.SURFACES.length} surfaces are tabulated from dry sand to sea water, in both polarisations. At grazing incidence every surface tends to Γ → −1, which is why the textbook perfect-mirror version works far out and fails close in. The log-distance model and its σ are fitted numbers, not derived ones; the ${G.CLUTTER.length} environments here carry the usual textbook ranges and are teaching figures rather than a standard. The scatter on the third card is generated from the model with seeded lognormal shadowing, and the exponent drawn through it is a least-squares fit to those points — the same operation a measurement campaign performs on real data.`,
+    eqs: [
+      ['Two rays, added as fields', S`\frac{P_{rx}}{P_{tx}} = \left(\frac{\lambda}{4\pi}\right)^{2}\left|\frac{1}{d_{los}} + \frac{\Gamma e^{-jk\Delta}}{d_{ref}}\right|^{2}, \qquad \Delta = d_{ref} - d_{los}`,
+        'The receiver hears the transmitter twice. Amplitudes add, not powers, so the two copies interfere: wherever the extra path is an odd number of half-wavelengths they cancel, and the result rings through deep nulls that have nothing to do with absorption.',
+        [[S`\Gamma`, 'Fresnel reflection coefficient of the surface, complex'], [S`d_{los}`, 'length of the direct ray'], [S`d_{ref}`, 'length of the bounced ray'], [S`\Delta`, 'extra distance the bounced ray travels'], [S`k`, 'wavenumber, 2π/λ']]],
+      ['The breakpoint, and the exponent after it', S`d_{break} = \frac{4h_t h_r}{\lambda}, \qquad \frac{P_{rx}}{P_{tx}} \longrightarrow \left(\frac{h_t h_r}{d^{2}}\right)^{2}`,
+        'Far enough out, the extra path shrinks to 2h_t h_r/d, the two rays very nearly cancel, and what is left falls as the fourth power of distance: 40 dB per decade. The wavelength has vanished from the result, so past the breakpoint two-ray loss does not depend on frequency at all.',
+        [[S`d_{break}`, 'distance at which the last interference lobe ends'], [S`h_t,\ h_r`, 'antenna heights above the reflecting plane'], [S`\lambda`, 'wavelength'], [S`d`, 'distance between the antennas']]],
+      ['How well the ground reflects', S`\Gamma_h = \frac{\sin\theta - \sqrt{\varepsilon_c - \cos^{2}\theta}}{\sin\theta + \sqrt{\varepsilon_c - \cos^{2}\theta}}, \qquad \Gamma_v = \frac{\varepsilon_c\sin\theta - \sqrt{\varepsilon_c - \cos^{2}\theta}}{\varepsilon_c\sin\theta + \sqrt{\varepsilon_c - \cos^{2}\theta}}`,
+        'As the grazing angle goes to zero both expressions go to −1 whatever the ground is made of, which is the licence for the textbook perfect mirror. Vertical polarisation also has a pseudo-Brewster angle where the reflection nearly disappears and the lobes with it; horizontal polarisation has nothing of the kind.',
+        [[S`\theta`, 'grazing angle, measured from the surface rather than from the normal'], [S`\varepsilon_c`, 'complex relative permittivity of the ground, carrying its conductivity'], [S`\Gamma_h,\ \Gamma_v`, 'reflection coefficients for horizontal and vertical polarisation']]],
+      ['What measurement says instead', S`L(d) = L(d_0) + 10n\log_{10}\frac{d}{d_0} + X_{\sigma}`,
+        'No deterministic model survives a city. What survives is a straight line through a logarithmic plot and an honest statement of how far the points scatter about it. Both numbers are fitted; neither is derived from anything.',
+        [[S`n`, 'path-loss exponent: 2 in free space, around 3 in suburbs, near 4 in dense city'], [S`d_0`, 'a close-in reference distance where free space still holds'], [S`X_{\sigma}`, 'lognormal shadowing: a zero-mean Gaussian in dB, with standard deviation σ'], [S`\sigma`, 'how far locations at the same range scatter, 4 to 10 dB']]],
+    ],
+    look: ['Past the breakpoint the loss stops caring about frequency. Change the frequency and watch the far end of the first card refuse to move.', 'Doubling either antenna height is worth 6 dB out there — the only term in the budget where a mast and a power amplifier are interchangeable.', 'Sit in a null on the height card and move half a metre. That is why a dead signal sometimes comes back when you stand up.', 'The shadowing spread is often the bigger of the two clutter numbers. An exponent is a median; σ is what the margin has to pay for.'],
   },
 };
 

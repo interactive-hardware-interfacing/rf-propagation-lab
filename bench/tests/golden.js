@@ -10,6 +10,7 @@ import * as N from '../../core/noise.js';
 import * as P from '../../core/pathloss.js';
 import { byId, MODES } from '../../core/systems.js';
 import * as TE from '../../core/terrain.js';
+import * as GR from '../../core/ground.js';
 
 const FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'golden.json');
 
@@ -48,6 +49,25 @@ function numbers() {
     terrain_bulge_mid: tFull.midBulge,
     terrain_horizon_30m_km: TE.horizonDistance(30) / 1000,
     terrain_ridge_peak_m: Math.max(...th),
+  });
+
+  // the Free space tab at its defaults: 10 km, 2.4 GHz, 10 dBi ends, a 1.2 m dish at 55 %
+  Object.assign(out, {
+    fs_loss_default: P.fspl(10e3, 2.4e9),
+    fs_iso_aperture_2g4: P.aperture(1, 2.4e9),
+    fs_dish_gain_2g4: P.gainFromAperture(Math.PI * 0.6 ** 2, 2.4e9, 0.55),
+    fs_range_140dB_km: P.rangeForLoss(140, 2.4e9) / 1000,
+  });
+
+  // the Ground tab at its defaults: 3 km, 900 MHz, 30 m to 2 m, average ground, horizontal
+  const gp = { d: 3e3, f: 900e6, ht: 30, hr: 2, surface: 'average', pol: 'h' };
+  const gq = GR.twoRay(gp);
+  Object.assign(out, {
+    gr_two_ray: gq.loss, gr_free_space: P.fspl(gp.d, gp.f),
+    gr_asymptote: GR.twoRayAsymptote(gp.d, gp.ht, gp.hr),
+    gr_breakpoint_m: GR.breakpoint(gp.ht, gp.hr, P.C / gp.f),
+    gr_gamma: gq.gamma, gr_delta_waves: gq.deltaWaves,
+    gr_logdistance_suburban: GR.logDistance(gp.d, gp.f, 2.9),
   });
 
   out.fspl_1km_1MHz = P.fspl(1000, 1e6);

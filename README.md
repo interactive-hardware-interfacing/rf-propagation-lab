@@ -15,7 +15,8 @@ A sibling of [signal-modulation-lab](https://github.com/interactive-hardware-int
 same conventions (share links, assignment links, semester-tagged exports, bench + smoke test
 before every deploy).
 
-> **Build status: v1 in progress.** The shell, the Budget, Noise and Terrain tabs are done. See
+> **Build status: v1 in progress.** Five of the seven v1 tabs are done: Budget, Noise, Free
+> space, Ground and Terrain. Fading and Systems are left. See
 > [`docs/plan.md`](docs/plan.md) for the full design and what lands when.
 
 ## The spine
@@ -34,8 +35,8 @@ Every tab adds or explains **one term**.
 | --- | --- | --- | --- |
 | Link | **Budget** | The whole cascade as a waterfall, the range it implies, and a Signal card showing what the carrier carries and where the bandwidth and required SNR come from. | **done** |
 | Link | **Noise** | kTB and noise figure; the external noise that takes over below 30 MHz; Friis' formula as the decision of where to put the preamp; and every mode placed on the 10 log B floor by the SNR it needs. | **done** |
-| Path | Free space | FSPL, and why a higher frequency costs more when nothing is absorbing it. | v1 |
-| Path | Ground & clutter | Two-ray reflection, the breakpoint, log-distance with an exponent and shadowing. | v1 |
+| Path | **Free space** | FSPL against distance; received power against frequency for fixed gain, one dish and two dishes; and effective aperture in square metres, which is where the frequency term actually comes from. | **done** |
+| Path | **Ground** | Two-ray interference with real Fresnel reflection coefficients, the breakpoint and the 40 dB/decade beyond it, loss against receiver height, and the fitted exponent and shadowing spread that measurement gives instead. | **done** |
 | Path | **Terrain** | The path profile with the Earth's bulge added to the ground, clearance as a fraction of the first Fresnel zone, knife-edge diffraction, and what another metre of mast buys. Seeded synthetic terrain, selectable refraction. | **done** |
 | Path | Fading | Rayleigh and Rician, and how much margin a given availability costs. | v1 |
 | Path | Measured | Model against measurement, with sample data and an optional `rssi-demo` CSV. | v1.1 |

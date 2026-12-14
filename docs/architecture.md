@@ -104,6 +104,19 @@ Three rules the whole lab follows:
 
 ## Numerical notes
 
+**Fields add, powers do not.** `core/ground.js` sums the direct and reflected rays as complex
+amplitudes, because that interference is the entire content of the two-ray model. Anywhere two
+paths can reach the same receiver, the sum has to be done in field terms first and converted to
+power afterwards; `addPowersDbm` is for genuinely uncorrelated sources, and using it here would
+erase the lobes completely.
+
+**The reflection coefficient is computed, not assumed.** The textbook two-ray model takes
+Γ = −1. That is right at grazing incidence and wrong close in, which is exactly where the lobes
+are, so the lab evaluates the Fresnel coefficients from the surface's complex permittivity. It
+costs about twenty lines and buys the pseudo-Brewster angle, which is a real effect students can
+see and the simplification hides entirely. 'A perfect mirror' is still offered as a surface, so
+the textbook version is one click away and visibly different.
+
 **Curvature is drawn, not computed into the ray.** `core/terrain.js` adds the Earth's bulge
 d₁d₂/2kR to the terrain and leaves the ray straight, which is what path-profile paper has always
 done: clearances then read straight off the plot instead of needing a curved-ray intersection.
