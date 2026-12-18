@@ -22,6 +22,7 @@ import { appChecks } from './tests/app.js';
 import { goldenChecks } from './tests/golden.js';
 import { tabChecks } from './tests/tabs.js';
 import { atmosChecks } from './tests/atmos.js';
+import { claimChecks } from './tests/claims.js';
 
 const t0 = Date.now();
 const runner = makeRunner();
@@ -38,6 +39,7 @@ await aboutChecks(check, mark);
 appChecks(check, mark);
 atmosChecks(check, mark);
 tabChecks(check, mark);
+claimChecks(check, mark);
 goldenChecks(check, mark, { freeze: process.argv.includes('--freeze') });
 
 mark('modules parse');

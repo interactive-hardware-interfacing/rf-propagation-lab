@@ -134,12 +134,12 @@ export function noiseChecks(check, mark) {
   check('a preamp at the antenna is close to its own noise figure', mast - lna.nf < 0.3, true);
   check('more preamp gain can only help, never hurt', N.chain([{ gain: 30, nf: 0.5 }, feed, radio]).nf < mast, true);
   check('with enough gain the chain converges on the preamp alone', N.chain([{ gain: 90, nf: 0.5 }, feed, radio]).nf, 0.5, 1e-6);
-  // the external-noise table has to fall monotonically for the tab's log-f bisection to be valid
-  check('every environment’s external noise falls monotonically with frequency', N.ENVIRONMENTS.every(([k]) => {
-    let prev = Infinity;
-    for (let lf = 5; lf <= 10; lf += 0.01) { const v = N.externalNoiseFigure(10 ** lf, k); if (v > prev + 1e-12) return false; prev = v; }
-    return true;
-  }), true);
+  // Man-made noise falls monotonically with frequency. Galactic noise on its own does not: it is
+  // absent below foF2 and rises to full strength at 3 foF2 before falling. The Noise tab's
+  // crossover search has to cope with that (checked in tabs.js).
+  const falls = (k, from) => { let prev = Infinity; for (let lf = Math.log10(from); lf <= 10; lf += 0.01) { const v = N.externalNoiseFigure(10 ** lf, k); if (v > prev + 1e-12) return false; prev = v; } return true; };
+  check('every man-made environment’s external noise falls monotonically with frequency', ['city', 'residential', 'rural', 'quiet'].every((k) => falls(k, 1e5)), true);
+  check('galactic noise alone falls monotonically once the ionosphere is transparent (3 foF2)', falls('galactic', 3 * N.FOF2_DEFAULT), true);
 
   mark('noise: which end a feedline loss is charged to');
   // With no feedline this is the ITU-R P.372 system noise factor at the antenna terminals.
@@ -165,8 +165,9 @@ export function noiseChecks(check, mark) {
   // 52 dB; written out here from the published constants, not read from the lab. (This check
   // used to compare against 65 dB, described as "the table's own published value": it was the
   // lab's own invented table, so the check could only confirm the lab agreed with itself.)
+  // at 1 MHz the night ionosphere (foF2 2.8 MHz) turns all galactic noise back, so it is the city alone
   check('…and none at all leaves the external noise in charge', N.noiseFloor(1e6, 1e4, 6, 'city', 0).total,
-    10 * Math.log10(10 ** 7.68 + 10 ** 5.2 - 1 + 10 ** 0.6), 1e-9);
+    10 * Math.log10(10 ** 7.68 - 1 + 10 ** 0.6), 1e-9);
 
   mark('budget: what a feedline loss actually costs');
   const marginOf = (over = {}) => {
@@ -208,11 +209,24 @@ export function noiseChecks(check, mark) {
   // Against ITU-R P.372 Table 1 (Fam = c − d log10 f_MHz) and its galactic line (52 − 23 log10 f),
   // with the constants written out here from the Recommendation. The man-made and galactic
   // medians add as powers.
-  const p372 = (c, d, mhz) => 10 * Math.log10(10 ** ((c - d * Math.log10(mhz)) / 10) + 10 ** ((52 - 23 * Math.log10(mhz)) / 10));
-  check('P.372 residential at 1 MHz: 72.5 dB plus galactic', N.externalNoiseFigure(1e6, 'residential'), p372(72.5, 27.7, 1), 1e-9);
+  // Galactic noise is shielded by the ionosphere as P.372 states: none below foF2, all of it from
+  // 3 foF2, ramped linearly in log f between (the ramp is the lab's stated assumption). foF2 for the
+  // night ionosphere is the plasma frequency of 10^11 electrons/m³, written out here.
+  const foF2 = 8.98 * Math.sqrt(1e11), shield = (mhz) => { const f = mhz * 1e6; return f <= foF2 ? 0 : f >= 3 * foF2 ? 1 : Math.log(f / foF2) / Math.log(3); };
+  const p372 = (c, d, mhz) => 10 * Math.log10(10 ** ((c - d * Math.log10(mhz)) / 10) + shield(mhz) * 10 ** ((52 - 23 * Math.log10(mhz)) / 10));
+  check('P.372 residential at 1 MHz: 72.5 dB, galactic shielded at night', N.externalNoiseFigure(1e6, 'residential'), p372(72.5, 27.7, 1), 1e-9);
   check('P.372 city at 10 MHz: 76.8 − 27.7 dB plus galactic', N.externalNoiseFigure(10e6, 'city'), p372(76.8, 27.7, 10), 1e-9);
   check('P.372 rural at 30 MHz', N.externalNoiseFigure(30e6, 'rural'), p372(67.2, 27.7, 30), 1e-9);
-  check('P.372 quiet rural at 3 MHz, with its steeper 28.6 dB slope', N.externalNoiseFigure(3e6, 'quiet'), p372(53.6, 28.6, 3), 1e-9);
+  check('P.372 quiet rural at 3 MHz, with its steeper 28.6 dB slope and part of the galactic', N.externalNoiseFigure(3e6, 'quiet'), p372(53.6, 28.6, 3), 1e-9);
+  // P.372 Table 2, time variation of man-made noise (upper, lower decile deviations, dB)
+  check('man-made deciles are P.372 Table 2’s', JSON.stringify([N.MAN_MADE_DECILES.city, N.MAN_MADE_DECILES.residential, N.MAN_MADE_DECILES.rural]) === JSON.stringify([[11.0, 6.7], [10.6, 5.3], [9.2, 4.6]]), true);
+  check('the fixed ionospheres are the plasma frequencies of their densities', N.IONOSPHERE.day.foF2, 8.98e6, 1e-12);
+  check('…night, 10^11 m⁻³, about 2.8 MHz', N.IONOSPHERE.night.foF2 / 1e6, 2.84, 0.002);
+  check('no galactic noise gets through below foF2', N.galacticTransmission(0.99 * N.IONOSPHERE.day.foF2, N.IONOSPHERE.day.foF2), 0, 0);
+  check('all of it gets through above 3 foF2', N.galacticTransmission(3.01 * N.IONOSPHERE.day.foF2, N.IONOSPHERE.day.foF2), 1, 0);
+  check('…and half of it at √3 foF2, half-way in log f', N.galacticTransmission(Math.sqrt(3) * 5e6, 5e6), 0.5, 1e-12);
+  check('galactic alone below foF2 leaves nothing but the 0 dB floor', N.externalNoiseFigure(2e6, 'galactic'), 0, 0);
+  check('a day ionosphere hides galactic noise up to 9 MHz that a night one lets through', N.externalNoiseFigure(8e6, 'quiet', N.IONOSPHERE.day.foF2) < N.externalNoiseFigure(8e6, 'quiet') - 1, true);
   check('galactic alone at 20 MHz is 52 − 23 log₁₀ 20', N.externalNoiseFigure(20e6, 'galactic'), 52 - 23 * Math.log10(20), 1e-9);
   check('below the 0.3 MHz edge of the fits the value is held, not extrapolated', N.externalNoiseFigure(0.1e6, 'city'), p372(76.8, 27.7, 0.3), 1e-9);
   check('by 1 GHz every environment is down to the 0 dB floor', N.ENVIRONMENTS.every(([k]) => N.externalNoiseFigure(1e9, k) === 0), true);

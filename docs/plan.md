@@ -38,6 +38,7 @@ Running alongside it, a second spine: **how wrong is the simple model?**
 | --- | --- | --- | --- |
 | Link | **Budget** (+ Signal card) | v1, **built** | the whole cascade; B and SNR_req |
 | Link | **Noise** | v1, **built** | N, external noise, Friis' cascade, sensitivity |
+| Link | **Lightning** | v1, **built** | N below 30 MHz: P.372 atmospheric noise by site, season and hour |
 | Path | **Free space** | v1, **built** | L_path, baseline |
 | Path | **Ground & clutter** | v1, **built** | L_path, real surfaces |
 | Path | **Terrain** | v1, **built** | L_path, obstacles and horizon |

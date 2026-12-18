@@ -40,7 +40,7 @@ export default {
   ],
   tryThis: [
     'LoRa and Wi-Fi transmit within 6 dB of each other. Compare their reach, then compare their bandwidths, and say which of those two facts explains the other.',
-    'AM broadcast runs 50 kW into an antenna with no gain, to a receiver with −20 dBi. It still reaches furthest of anything here. Which terms are paying for that?',
+    'AM broadcast runs 50 kW into an antenna with no gain, to a receiver with −20 dBi, and its budget still reaches over ten thousand kilometres in free space. Ham HF gets further on a tiny fraction of the power. Which terms decide that order, and why is free space the wrong model for both?',
     'Switch the model from free space to a clutter exponent of 3.5. Which systems lose the most reach, and why is it not the ones with the smallest budgets?',
     'Put the fade margin up to 20 dB. Every reach shrinks — but not by the same factor. What decides how much a system loses?',
     'On the third card, two systems sit far above the thermal floor for their bandwidth. Both are below 100 MHz. What is holding their sensitivity up, and which tab explains it?',

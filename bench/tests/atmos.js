@@ -18,6 +18,27 @@ export function atmosChecks(check, mark) {
   check('…its upper decile ratio DuA', s.du, 10.600910, { abs: 1e-6 });
   check('…and its lower decile ratio DlA', s.dl, 8.277667, { abs: 1e-6 });
 
+  // the same documented run also gives the total for a city site: atmospheric, man-made and galactic
+  // combined by P.372 section 8 (FamT 76.986526, DuT 10.940193, DlT 6.573930)
+  const total = A.combineNoise([{ fa: s.fa, du: s.du, dl: s.dl }, { fa: 76.8, du: 11.0, dl: 6.7 }, { fa: 52.0, du: 2.0, dl: 2.0 }]);
+  check('…and its combined total FamT', total.fam, 76.986526, { abs: 1e-6 });
+  check('…with DuT', total.du, 10.940193, { abs: 1e-6 });
+  check('…and DlT', total.dl, 6.573930, { abs: 1e-6 });
+  const one = A.combineNoise([{ fa: 40, du: 7, dl: 5 }]);
+  check('one source combined with nothing is itself', Math.abs(one.fam - 40) + Math.abs(one.du - 7) + Math.abs(one.dl - 5) < 1e-9, true);
+  {
+    // P.372 section 8 switches form when any source strays more than 12 dB: then
+    // σ_T = c √(2 ln(α/γ)), with α the sum of log-normal means and γ the sum of medians, written out here
+    const c = 10 / Math.log(10), parts = [[50, 15], [45, 6]];
+    const alpha = parts.reduce((a, [f, d]) => a + Math.exp(f / c + (d / 1.282) ** 2 / (2 * c * c)), 0);
+    const gamma = parts.reduce((a, [f]) => a + Math.exp(f / c), 0);
+    const sigmaT = c * Math.sqrt(2 * Math.log(alpha / gamma));
+    const r = A.combineNoise(parts.map(([fa, du]) => ({ fa, du, dl: 5 })));
+    check('a source straying more than 12 dB uses P.372’s other form for σ_T', r.du, 1.282 * sigmaT, 1e-12);
+    check('…and its median', r.famUpper, c * (Math.log(alpha) - sigmaT ** 2 / (2 * c * c)), 1e-12);
+  }
+  check('an absent source (−∞) is skipped', A.combineNoise([{ fa: 40, du: 7, dl: 5 }, { fa: -Infinity, du: 2, dl: 2 }]).fam, 40, 1e-12);
+
   mark('atmospheric: the coefficient sets');
   for (const [season] of A.SEASONS) {
     const c = P372_ATMOS[season];

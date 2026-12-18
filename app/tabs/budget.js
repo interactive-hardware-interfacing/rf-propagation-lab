@@ -42,7 +42,7 @@ export default {
     'A LoRa node has 14 dBm and needs −20 dB SNR in 125 kHz. What is the most path loss it can stand? Compare with Wi-Fi.',
     'Switch LoRa from SF12 to SF7. The power did not change — what did, and how much range did it cost?',
     'Set the Wi-Fi preset, then change only the mode from BPSK 1/2 to 64-QAM 5/6. The bandwidth is the same 20 MHz: how much sensitivity did the faster rate cost, and how much range?',
-    'Find a preset where the margin is negative. What is the cheapest single change that closes the link?',
+    'Every preset closes at its own distance. Take the one with the least margin and push the distance out until the link fails. How far did it get, and what is the cheapest single change that closes it again?',
   ],
 
   init(shell, st) {
@@ -232,7 +232,7 @@ export default {
     if (!b.closes) out.push({ warn: `The link does not close: it is ${(this.fade - b.margin).toFixed(1)} dB short of sensitivity plus the fade margin.` });
     else if (b.margin < this.fade + 3) out.push({ warn: 'Only just closing. A passing truck or a wet tree would take it down.' });
     const span = p.f <= 30e6 ? presetSpan(p.f) : null;
-    if (span && span.hi.fa > b.floor.fa - 3) out.push({ warn: `The noise floor here has no atmospheric noise in it. At ${fmtEng(p.f, 'Hz')} lightning\u2019s median runs from ${span.lo.fa.toFixed(0)} to ${span.hi.fa.toFixed(0)} dB above kT\u2080B across the Lightning tab\u2019s sites and hours, against ${b.floor.fa.toFixed(0)} dB counted here, so on a bad night this margin is optimistic by up to ${Math.max(0, 10 * Math.log10(10 ** (span.hi.fa / 10) + 10 ** (b.floor.fa / 10)) - b.floor.fa).toFixed(0)} dB.` });
+    if (span && span.hi.fa > b.floor.fa - 3) out.push({ warn: `The noise floor here has no atmospheric noise in it. At ${fmtEng(p.f, 'Hz')} lightning\u2019s median runs from ${span.lo.fa.toFixed(0)} to ${span.hi.fa.toFixed(0)} dB above kT\u2080B across the Lightning tab\u2019s sites and hours, against ${b.floor.fa.toFixed(0)} dB counted here: at the loudest of those this margin would be about ${Math.max(0, 10 * Math.log10(10 ** (span.hi.fa / 10) + 10 ** (b.floor.fa / 10)) - b.floor.fa).toFixed(0)} dB lower, and lower again in its noisiest hours.` });
     if (b.floor.externalDominates && this.nf > 3) out.push({ warn: `At ${fmtEng(p.f, 'Hz')} the noise arriving at the antenna is ${(b.floor.fa - this.nf).toFixed(0)} dB above the receiver’s own. A better receiver would change nothing here — and neither would a better feedline, since it takes the signal and the noise down together.` });
     if (p.d < nearField(p.f)) out.push({ warn: `At ${fmtEng(p.f, 'Hz')} the near field reaches out to ${fmtDist(nearField(p.f))}, and this link is shorter than that. Free-space loss is not defined here \u2014 the figure above is the formula evaluated outside its domain.` });
     if (this.ld > 5.2) out.push({ warn: 'Past the radio horizon, free-space loss is the wrong model: nothing goes that far in a straight line. The Terrain and Skywave tabs take it from here.' });

@@ -24,7 +24,7 @@ for (const [area, f, eta] of [[1.13097, 2.4e9, 0.55], [7.06858, 1.42e9, 0.6], [0
   out.pathloss.push({ area, f, eta, gain: P.gainFromAperture(area, f, eta) });
 }
 
-for (const [f, bw, nf, env] of [[1e6, 1e4, 8, 'rural'], [1e6, 1e4, 8, 'quiet'], [3e6, 2.4e3, 10, 'galactic'], [1.44e8, 2.4e3, 6, 'quiet'], [2e8, 2.4e3, 6, 'city'], [9.15e8, 1.25e5, 6, 'city'], [2.437e9, 2e7, 6, 'residential'], [5e4, 500, 10, 'city']]) {
+for (const [f, bw, nf, env] of [[1e6, 1e4, 8, 'rural'], [1e6, 1e4, 8, 'quiet'], [3e6, 2.4e3, 10, 'galactic'], [1.44e8, 2.4e3, 6, 'quiet'], [2e8, 2.4e3, 6, 'city'], [9.15e8, 1.25e5, 6, 'city'], [2.437e9, 2e7, 6, 'residential'], [5e4, 500, 10, 'city'], [2e6, 2.4e3, 10, 'galactic'], [4e6, 2.4e3, 10, 'galactic'], [7e6, 2.4e3, 10, 'quiet'], [20e6, 2.4e3, 10, 'galactic']]) {
   const q = N.noiseFloor(f, bw, nf, env);
   out.noise.push({ f, bw, nf, env, fa: q.fa, total: q.total, dBm: q.dBm, thermal: N.thermalNoise(bw, nf) });
 }
@@ -114,6 +114,18 @@ for (const site of AT.SITES) for (const [season] of AT.SEASONS) for (let block =
     const lat = -89 + 178 * r(), lon = -180 + 360 * r(), f = 10 ** (4 + (Math.log10(3e7) - 4) * r());
     out.atmos.rows.push(atmRow(lat, lon, AT.SEASONS[i % 4][0], i % 6, f));
   }
+}
+
+out.atmos.combine = [];
+for (const parts of [
+  [[60.73265, 10.60091, 8.277667], [76.8, 11.0, 6.7], [52.0, 2.0, 2.0]],
+  [[50, 15, 9], [45, 6, 4]],
+  [[88, 16.1, 9.5], [53.6, 9.2, 4.6]],
+  [[30, 5, 4], [30, 5, 4], [30, 5, 4]],
+  [[70, 3, 13], [20, 11, 6.7]],
+]) {
+  const r = AT.combineNoise(parts.map(([fa, du, dl]) => ({ fa, du, dl })));
+  out.atmos.combine.push({ parts, fam: r.fam, du: r.du, dl: r.dl });
 }
 
 process.stdout.write(JSON.stringify(out, null, 1));

@@ -85,6 +85,7 @@ For the smoke test: `npm install --no-save playwright && npx playwright install 
 | `about.js` | Every About equation parses in KaTeX strict mode with an explanation and its symbols; every tab has an entry; the numbers the text quotes are the code's |
 | `app.js` | Link sanitizing (hostile notes, unknown keys, prototype pollution), URL helpers, CSV and export names, themes and contrast, issue forms, the tab contract, no innerHTML in `app/`, the page skeleton |
 | `atmos.js` | The port of the ITU's atmospheric-noise code against the sample output that code documents (to 1e-6 dB), the size of every coefficient array, and what P.372 says the noise does: falls with frequency, is below galactic noise by 30 MHz, is louder at night, in the tropics and in local summer, and holds its decile curves past where P.372's figures end |
+| `claims.js` | The sentences: every try-this prompt and About line that states a number or a comparison, checked both that the page still says it and that the model still makes it true |
 | `tabs.js` | The tabs themselves, under a minimal fake DOM: every tab from its defaults, share-link round trips, Budget presets, the Fading record against its channel, Systems reach against the core inversions, the Ground conductor case, theme-aware colours, and golden's defaults against the tabs' own compute |
 | `golden.js` | The numbers the tabs show at their defaults, frozen in `bench/golden.json` (`npm run freeze` to update, with the reason in the commit). A change detector, never a correctness claim |
 

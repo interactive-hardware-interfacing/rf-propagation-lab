@@ -127,3 +127,32 @@ export function presetSpan(f) {
   }
   return { lo, hi };
 }
+
+/**
+ * Combine noise sources that each vary log-normally in time, by ITU-R P.372 section 8, as the ITU
+ * software's Noise() does: each source is a median Fₐₘ with decile deviations Dᵤ and Dₗ (σ = D/1.282),
+ * their powers are summed as log-normal variables, and the sum is fitted with a log-normal again.
+ * Returns the total's median Fₐₘ and its decile deviations, all in dB. Like the ITU software, the
+ * median is the lower of the two estimates the upper and lower fits give.
+ *
+ *   parts: [{ fa, du, dl }, …]; parts with fa = −∞ (a source that is absent) are skipped
+ */
+export function combineNoise(parts) {
+  const live = parts.filter((p) => Number.isFinite(p.fa));
+  const c = 10 / Math.log(10);
+  const fit = (key) => {
+    let alpha = 0, beta = 0, gamma = 0, wide = false;
+    for (const p of live) {
+      const d = Math.max(0, p[key]), sigma = d / 1.282;
+      const m = Math.exp(p.fa / c + sigma ** 2 / (2 * c ** 2));
+      alpha += m;
+      beta += m ** 2 * (Math.exp((sigma / c) ** 2) - 1);
+      gamma += Math.exp(p.fa / c);
+      if (d > 12) wide = true;
+    }
+    const sigmaT = wide ? c * Math.sqrt(2 * Math.log(alpha / gamma)) : c * Math.sqrt(Math.log(1 + beta / alpha ** 2));
+    return { fam: c * (Math.log(alpha) - sigmaT ** 2 / (2 * c ** 2)), d: 1.282 * sigmaT };
+  };
+  const up = fit('du'), lo = fit('dl');
+  return { fam: Math.min(up.fam, lo.fam), du: up.d, dl: lo.d, famUpper: up.fam, famLower: lo.fam };
+}

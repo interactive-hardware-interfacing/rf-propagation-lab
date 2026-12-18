@@ -70,14 +70,25 @@ P372_MAN_MADE = {'city': (76.8, 27.7), 'residential': (72.5, 27.7), 'rural': (67
 P372_GALACTIC = (52.0, 23.0)
 
 
-def fa_ref(f_hz, env):
+# Galactic noise reaches the ground only above the F2 critical frequency (P.372: "will not be
+# observed at frequencies lower than foF2", reduced up to about 3 foF2). The lab's stated choices:
+# foF2 is the plasma frequency of a fixed density (8.98 sqrt(N) Hz, N = 1e11 m^-3 for tabs with no
+# time of day), and the power ramps linearly in log f from 0 at foF2 to 1 at 3 foF2.
+FOF2_NIGHT = 8.98 * np.sqrt(1e11)
+
+
+def galactic_fraction(f_hz, fof2=FOF2_NIGHT):
+    return float(np.clip(np.log(f_hz / fof2) / np.log(3), 0.0, 1.0))
+
+
+def fa_ref(f_hz, env, fof2=FOF2_NIGHT):
     mhz = max(f_hz / 1e6, 0.3)
     c, d = P372_GALACTIC
-    lin = 10 ** ((c - d * np.log10(mhz)) / 10)
+    lin = galactic_fraction(f_hz, fof2) * 10 ** ((c - d * np.log10(mhz)) / 10)
     if env != 'galactic':
         c, d = P372_MAN_MADE[env]
         lin += 10 ** ((c - d * np.log10(mhz)) / 10)
-    return max(10 * np.log10(lin), 0.0)
+    return max(10 * np.log10(lin), 0.0) if lin > 0 else 0.0
 
 
 def audit_noise(rows):
@@ -386,6 +397,22 @@ def atmos_ref(C, lat, lon, block, f):
     return dict(fam1=fam1, fa=fa, du=v[0], dl=v[1], sigmaDu=v[2], sigmaDl=v[3], sigmaFam=v[4])
 
 
+def combine_ref(parts):
+    """P.372 section 8: sum log-normal noise powers, refit as a log-normal. parts: (Fam, Du, Dl) in dB."""
+    c = 10 / np.log(10)
+    out = {}
+    for key, idx in (('u', 1), ('l', 2)):
+        f = np.array([p[0] for p in parts])
+        sig = np.maximum(np.array([p[idx] for p in parts]), 0) / 1.282
+        mean = np.exp(f / c + sig ** 2 / (2 * c ** 2))
+        alpha, gamma = mean.sum(), np.exp(f / c).sum()
+        var = (mean ** 2 * np.expm1((sig / c) ** 2)).sum()
+        wide = np.any(np.array([p[idx] for p in parts]) > 12)
+        s_t = c * np.sqrt(2 * np.log(alpha / gamma)) if wide else c * np.sqrt(np.log1p(var / alpha ** 2))
+        out[key] = (c * (np.log(alpha) - s_t ** 2 / (2 * c ** 2)), 1.282 * s_t)
+    return dict(fam=min(out['u'][0], out['l'][0]), du=out['u'][1], dl=out['l'][1])
+
+
 def audit_atmos(d):
     coeff = d['coeff']
     data_dir = os.environ.get('ITU_P372_DATA')
@@ -399,6 +426,13 @@ def audit_atmos(d):
     smp = atmos_ref(coeff[ITU_SAMPLE['season']], ITU_SAMPLE['lat'], ITU_SAMPLE['lon'], ITU_SAMPLE['block'], ITU_SAMPLE['f'])
     for k in ('fa', 'du', 'dl'):
         cmp(f'reference reproduces the ITU sample {k}', smp[k], ITU_SAMPLE[k], 1e-6, rel=False)
+    sample = combine_ref([(ITU_SAMPLE['fa'], ITU_SAMPLE['du'], ITU_SAMPLE['dl']), (76.8, 11.0, 6.7), (52.0, 2.0, 2.0)])
+    for k, v in (('fam', 76.986526), ('du', 10.940193), ('dl', 6.573930)):
+        cmp(f'reference combination reproduces the ITU sample {k}', sample[k], v, 1e-6, rel=False)
+    for r in d.get('combine', []):
+        ref = combine_ref([tuple(p) for p in r['parts']])
+        for k in ('fam', 'du', 'dl'):
+            cmp(f"combine {r['parts']} {k}", r[k], ref[k], 1e-9, rel=False)
     for r in d['rows']:
         ref = atmos_ref(coeff[r['season']], r['lat'], r['lon'], r['block'], r['f'])
         tag = f"atmos {r['season']} b{r['block']} {r['lat']:.2f},{r['lon']:.2f} {r['f']:.4g}"

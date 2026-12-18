@@ -9,7 +9,8 @@
 // noise here is ITU-R P.372's median man-made noise, Table 1 (Fam = c − d log₁₀ f_MHz, fitted
 // over 0.3–250 MHz) together with its galactic noise, 52 − 23 log₁₀ f_MHz. Atmospheric noise
 // from lightning, which dominates parts of MF and HF at night, is not modelled; nor is the
-// ionosphere shielding galactic noise below the critical frequency. The About page says both.
+// galactic noise reaches the ground only through an ionosphere transparent to it; see
+// galacticTransmission() below. The About page says both.
 
 // 10 log10(k T0 x 1000) with k = 1.380649e-23 J/K (exact, SI 2019) and T0 = 290 K. Written out
 // in full rather than rounded to -173.98: the rounding is only 0.005 dB, but every noise figure
@@ -33,6 +34,13 @@ export const ENVIRONMENTS = [['city', 'City'], ['residential', 'Residential'], [
 /** ITU-R P.372 Table 1: Fam = c − d log₁₀(f / 1 MHz), in dB above kT₀B. */
 export const MAN_MADE = { city: [76.8, 27.7], residential: [72.5, 27.7], rural: [67.2, 27.7], quiet: [53.6, 28.6] };
 export const GALACTIC = [52.0, 23.0];
+/**
+ * P.372 Table 2: how far man-made noise strays from its median over time, as the upper and lower
+ * decile deviations [Dᵤ, Dₗ] in dB. P.372 gives none for quiet rural; like the ITU software, the
+ * lab uses the rural values there. Galactic noise varies by ±2 dB.
+ */
+export const MAN_MADE_DECILES = { city: [11.0, 6.7], residential: [10.6, 5.3], rural: [9.2, 4.6], quiet: [9.2, 4.6] };
+export const GALACTIC_DECILES = [2.0, 2.0];
 /** The band P.372 fitted the man-made lines over, in Hz. */
 export const P372_BAND = [0.3e6, 250e6];
 
@@ -50,15 +58,50 @@ const lineDb = ([c, d], mhz) => c - d * Math.log10(mhz);
 
 /**
  * Median external noise figure Fₐ in dB above kT₀B, at a frequency in Hz: the man-made line and
- * the galactic line added as powers. Below 0.3 MHz the value is held at the band edge rather than
+ * the galactic line added as powers, the galactic part only as far as the ionosphere (foF2, Hz)
+ * lets it through. Below 0.3 MHz the value is held at the band edge rather than
  * extrapolated upwards; above 250 MHz the lines are extrapolated and the result is floored at
  * FA_FLOOR_DB.
  */
-export function externalNoiseFigure(f, env = 'residential') {
+export function externalNoiseFigure(f, env = 'residential', foF2 = FOF2_DEFAULT) {
   const mhz = Math.max(f, P372_BAND[0]) / 1e6;
-  let lin = 10 ** (lineDb(GALACTIC, mhz) / 10);
+  let lin = galacticTransmission(f, foF2) * 10 ** (lineDb(GALACTIC, mhz) / 10);
   if (env !== 'galactic') lin += 10 ** (lineDb(MAN_MADE[env] ?? MAN_MADE.residential, mhz) / 10);
-  return Math.max(10 * Math.log10(lin), FA_FLOOR_DB);
+  return lin > 0 ? Math.max(10 * Math.log10(lin), FA_FLOOR_DB) : FA_FLOOR_DB;
+}
+
+/*
+ * Galactic noise comes from outside the ionosphere, so it reaches the ground only at frequencies
+ * the ionosphere lets through. P.372 says it "will not be observed at frequencies lower than
+ * foF2" and is reduced up to about three times foF2. It gives only those two endpoints; between
+ * them the lab ramps the power linearly in log frequency, from none at foF2 to all of it at
+ * 3 foF2. That ramp is the lab's assumption, not P.372's.
+ *
+ * foF2 is not computed. It is fixed at typical values, set from the peak electron density by the
+ * plasma frequency, f = 8.98 √N Hz: 10¹¹ m⁻³ at night (the ITU ionosphere handbook's nominal
+ * background), 10¹² m⁻³ by day, and 3 × 10¹¹ m⁻³ for the dawn and dusk blocks. Real foF2 moves
+ * with latitude, season and the solar cycle, from 2 MHz to over 15 MHz.
+ */
+export const plasmaFrequency = (n) => 8.98 * Math.sqrt(n);
+export const IONOSPHERE = {
+  night: { label: 'night', n: 1e11 },
+  twilight: { label: 'dawn or dusk', n: 3e11 },
+  day: { label: 'day', n: 1e12 },
+};
+for (const v of Object.values(IONOSPHERE)) v.foF2 = plasmaFrequency(v.n);
+/** P.372's six 4-hour local-time blocks, mapped onto the three fixed ionospheres. */
+export const BLOCK_IONOSPHERE = ['night', 'twilight', 'day', 'day', 'twilight', 'night'];
+/**
+ * Tabs with no time of day (Budget, Noise, Systems) assume the night ionosphere: the lowest foF2,
+ * so the most galactic noise reaches the antenna, and the floor errs on the noisy side.
+ */
+export const FOF2_DEFAULT = IONOSPHERE.night.foF2;
+
+/** The fraction of galactic noise power that reaches the ground at f, through a layer with critical frequency foF2. */
+export function galacticTransmission(f, foF2 = FOF2_DEFAULT) {
+  if (f <= foF2) return 0;
+  if (f >= 3 * foF2) return 1;
+  return Math.log(f / foF2) / Math.log(3);
 }
 
 /**
@@ -81,8 +124,8 @@ export function externalNoiseFigure(f, env = 'residential') {
  * roughly its own loss when the receiver dominates, and very nearly nothing when the external
  * noise does — it takes the signal and the noise down together.
  */
-export function noiseFloor(f, bw, nf, env = 'residential', feedLoss = 0) {
-  return noiseFloorFromFa(externalNoiseFigure(f, env), bw, nf, feedLoss);
+export function noiseFloor(f, bw, nf, env = 'residential', feedLoss = 0, foF2 = FOF2_DEFAULT) {
+  return noiseFloorFromFa(externalNoiseFigure(f, env, foF2), bw, nf, feedLoss);
 }
 
 /** The same, from an external noise figure Fₐ in dB directly, for cases no environment covers. */

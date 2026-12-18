@@ -192,6 +192,11 @@ which was changing displayed results rather than just edge cases:
   40 dB/decade slope at the breakpoint, which at 1 MHz is under a metre; AM's two-ray reach read
   3 km instead of 25. `dualSlopeAnchor` in `core/ground.js` now takes the larger of the
   breakpoint and `referenceDistance`.
+- **Galactic noise below the ionosphere's critical frequency.** P.372's galactic line is stated
+  "neglecting ionospheric shielding", and the lab added it at every frequency, so the Lightning
+  tab named galactic noise the largest term at midday on 2 to 7 MHz, when none of it can reach
+  the ground. `galacticTransmission` in `core/noise.js` now applies P.372's endpoints (none below
+  foF2, all above 3 foF2) through fixed, stated ionospheres; foF2 itself is not predicted.
 
 The lab's response to a boundary is to say where it is, not to clamp the output. Clamping would
 produce a plausible number from an inapplicable model, which is the failure this whole pass was
@@ -213,6 +218,10 @@ three is the one that looks most like a test suite.
    defaults, and checks that golden's hand-written defaults match what the tabs compute. Before
    it existed every bug a review found was in `app/tabs/`, where nothing ran; the mutation
    harness now puts each of those bugs back to prove the bench sees it.
+   `bench/tests/claims.js` does the same for the words. Every try-this prompt and About line that
+   states a number or a comparison has a check that the page still says it and the model still
+   makes it true. A second audit found more false sentences than false numbers — including four
+   in a tab whose numbers all checked out — because nothing had ever read the text.
 2. **`npm run verify`** — the independent reference, below. Slow, needs SciPy, run it when the
    physics changes. This is the layer that settles disagreements.
 3. **`npm run mutate`** — the check on the checks. It breaks the lab on purpose and confirms the

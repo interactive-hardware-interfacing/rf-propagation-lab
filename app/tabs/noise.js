@@ -122,16 +122,20 @@ export default {
   },
 
   /**
-   * The frequency where the external noise figure falls past the receiver's own, found by
-   * bisection on a curve that is monotonically falling. Null when the receiver never wins
-   * inside the plotted range.
+   * The highest frequency where the external noise figure falls past the receiver's own: above it
+   * the receiver is the noise. Found from the top down, because galactic noise on its own is not
+   * monotonic (the ionosphere hides it below foF2), then refined by bisection in log f on the
+   * falling stretch. Null when the receiver never wins inside the plotted range, or always does.
    */
   findCrossover(nfSys, env) {
     const g = (f) => N.externalNoiseFigure(f, env) - nfSys;
-    let lo = 1e5, hi = 1e10;
-    if (g(lo) <= 0 || g(hi) >= 0) return null;
+    const lfs = Array.from({ length: 501 }, (_, i) => 10 - (5 * i) / 500); // 10 GHz down to 100 kHz
+    if (g(10 ** lfs[0]) >= 0) return null;
+    const k = lfs.findIndex((lf) => g(10 ** lf) > 0);
+    if (k < 0) return null;
+    let lo = 10 ** lfs[k], hi = 10 ** lfs[k - 1];
     for (let i = 0; i < 60; i++) {
-      const mid = Math.sqrt(lo * hi); // bisect in log f, which is how the table interpolates
+      const mid = Math.sqrt(lo * hi);
       if (g(mid) > 0) lo = mid; else hi = mid;
     }
     return Math.sqrt(lo * hi);

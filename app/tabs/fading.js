@@ -34,7 +34,7 @@ export default {
   ],
   tryThis: [
     'On a Rayleigh path, read the margin for 99 %, then for 99.9 %. The difference is 10 dB, and it is 10 dB again for the next nine. Where does that rule come from?',
-    'Switch to two-branch diversity. The margin for 99 % roughly halves, in dB. Two antennas and a bit of cable beat a hundredfold increase in transmitter power — why?',
+    'Switch to two-branch diversity. The margin for 99 % roughly halves, in dB. Two antennas and a bit of cable are worth a tenfold increase in transmitter power — why?',
     'Raise the Rician K factor from 0. At what K does the path stop behaving like Rayleigh in any way that matters to a link budget?',
     'Shadowing is Gaussian in dB and Rayleigh is not. Compare their tails at 30 dB: which mechanism should you be more afraid of, and over what timescale does each one act?',
     'Set 99.99 % on the third card and watch the range collapse. Is it cheaper to buy that reliability with margin, or to accept 99 % and plan for the outage?',

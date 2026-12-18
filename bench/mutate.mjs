@@ -85,6 +85,16 @@ const MUTATIONS = [
   ['app/tabs/atmos.js', 'the decile band drawn inverted where the ITU fit dips below zero', 'this.atmHi = sweep.map((s) => s.fa + Math.max(0, s.du));', 'this.atmHi = sweep.map((s) => s.fa + s.du);'],
   ['app/tabs/atmos.js', 'lightning left out of the total', 'this.total = Math.max(dbSum(this.other, this.a.fa), N.FA_FLOOR_DB);', 'this.total = Math.max(this.other, N.FA_FLOOR_DB);'],
 
+  ['core/noise.js', 'galactic noise not shielded below foF2', 'if (f <= foF2) return 0;', 'if (f <= 0) return 0;'],
+  ['core/noise.js', 'galactic noise at full strength from 2 foF2 instead of 3', 'if (f >= 3 * foF2) return 1;', 'if (f >= 2 * foF2) return 1;'],
+  ['core/noise.js', 'tabs with no time of day assume the day ionosphere', 'export const FOF2_DEFAULT = IONOSPHERE.night.foF2;', 'export const FOF2_DEFAULT = IONOSPHERE.day.foF2;'],
+  ['app/tabs/atmos.js', 'every time block gets the night ionosphere', 'this.iono = N.IONOSPHERE[N.BLOCK_IONOSPHERE[p.block]];', "this.iono = N.IONOSPHERE.night;"],
+  ['app/tabs/noise.js', 'crossover searched from the bottom up again', 'const k = lfs.findIndex((lf) => g(10 ** lf) > 0);', 'const k = lfs.length - 1 - [...lfs].reverse().findIndex((lf) => g(10 ** lf) < 0);'],
+  ['core/atmospheric.js', 'combined deciles from the variances alone, never the >12 dB form', 'if (d > 12) wide = true;', 'if (d > 1200) wide = true;'],
+  ['app/tabs/atmos.js', 'noisiest 10 % of hours ignores man-made variation', 'const [mDu, mDl] = p.env === \'galactic\' ? [0, 0] : N.MAN_MADE_DECILES[p.env];', 'const [mDu, mDl] = [0, 0];'],
+  ['app/about.js', 'the isotropic aperture at 10 GHz quoted ten times too small again', 'at 10 GHz is about 72 mm²', 'at 10 GHz is about 7 mm²'],
+  ['app/tabs/fading.js', 'two diversity branches called a hundredfold saving again', 'worth a tenfold increase in transmitter power', 'worth a hundredfold increase in transmitter power'],
+  ['core/systems.js', 'Wi-Fi given 10 dB more power, so the "within 6 dB" sentence stops being true', "power: 20,", "power: 30,"],
   // The tab layer. These put back, one at a time, the bugs a review found in app/tabs/ that no
   // check could see while the bench only ran core/ (bench/tests/tabs.js runs the real tabs).
   ['app/tabs/budget.js', 'a preset changes the numbers but not the controls', 'this.preset(v); shell.reload(); }));', 'this.preset(v); up(); }));'],
