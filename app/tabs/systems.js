@@ -16,7 +16,7 @@
 import * as LB from '../../core/linkbudget.js';
 import * as N from '../../core/noise.js';
 import * as GR from '../../core/ground.js';
-import { fspl, rangeForLoss, C } from '../../core/pathloss.js';
+import { rangeForLoss, nearField, C } from '../../core/pathloss.js';
 import { horizonDistance, EARTH_R } from '../../core/terrain.js';
 import { SYSTEMS, MODES } from '../../core/systems.js';
 import { slider, select, el } from '../ui.js';
@@ -64,22 +64,13 @@ export default {
   },
 
   /**
-   * How far a budget of `allowed` dB reaches at frequency f, under the selected model.
-   * Two-ray uses the dual-slope form — free space to the breakpoint, then 40 dB a decade — which
-   * is the engineering version of the Ground tab's exact interference sum, and is monotonic.
+   * How far a budget of `allowed` dB reaches at frequency f, under the selected model. The
+   * inversions live in core/ground.js, where the bench and the mutation harness can reach them.
    */
   reachFor(allowed, f) {
-    if (!(allowed > 0)) return 0;
-    if (this.model === 'clutter') {
-      // anchored in the far field; at 1 MHz a 1 m reference is inside the near field
-      const d0 = GR.referenceDistance(f);
-      return d0 * 10 ** ((allowed - fspl(d0, f)) / (10 * this.n));
-    }
-    const free = rangeForLoss(allowed, f);
-    if (this.model === 'free') return free;
-    const dB = GR.breakpoint(this.ht, this.hr, C / f);
-    const atBreak = fspl(dB, f);
-    return allowed <= atBreak ? free : dB * 10 ** ((allowed - atBreak) / 40);
+    if (this.model === 'clutter') return GR.logDistanceReach(allowed, f, this.n);
+    if (this.model === 'tworay') return GR.dualSlopeReach(allowed, f, this.ht, this.hr);
+    return allowed > 0 ? rangeForLoss(allowed, f) : 0;
   },
 
   compute() {
@@ -185,6 +176,10 @@ export default {
     const silly = this.rows.filter((r) => r.reach > Math.PI * EARTH_R);
     if (silly.length) {
       out.push({ warn: `${silly.map((r) => r.s.name).join(' and ')} ${silly.length === 1 ? 'reaches' : 'reach'} further than the far side of the Earth. Extrapolating free space that far is arithmetic, not propagation.` });
+    }
+    if (this.model === 'tworay') {
+      const lost = this.rows.filter((r) => GR.breakpoint(this.ht, this.hr, C / r.s.f) < nearField(r.s.f));
+      if (lost.length) out.push({ warn: `For ${lost.map((r) => r.s.name).join(' and ')} the two-ray breakpoint falls inside the near field, so the 40 dB/decade slope is anchored at \u03bb/2\u03c0 instead. Over real ground at these frequencies the signal travels as a ground wave, which neither model here describes.` });
     }
     if (this.model === 'free') {
       out.push({ warn: 'Free space is the optimistic bound, not a prediction. Switch the model to see what the ground does to these numbers — the long paths suffer most.' });

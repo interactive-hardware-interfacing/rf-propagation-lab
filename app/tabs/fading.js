@@ -6,8 +6,7 @@
 // anything to justify its value. This is where its value comes from.
 
 import * as F from '../../core/fading.js';
-import { fspl } from '../../core/pathloss.js';
-import { referenceDistance } from '../../core/ground.js';
+import { logDistanceReach } from '../../core/ground.js';
 import { linspace, logspace } from '../../core/num.js';
 import { fadingClip, fadeoutClip } from '../../core/audio.js';
 import { sampleRate } from '../audio.js';
@@ -70,12 +69,7 @@ export default {
 
   /** Reach for a loss budget, under a log-distance model with the chosen exponent. */
   range(allowed) {
-    const f = 10 ** this.lf;
-    if (allowed <= 0) return 0;
-    // anchored in the far field, not at a flat 1 m: below about 48 MHz a 1 m reference sits
-    // inside the near field and its free-space loss is negative, which makes the reach nonsense
-    const d0 = referenceDistance(f);
-    return d0 * 10 ** ((allowed - fspl(d0, f)) / (10 * this.n));
+    return logDistanceReach(allowed, 10 ** this.lf, this.n);
   },
 
   compute() {

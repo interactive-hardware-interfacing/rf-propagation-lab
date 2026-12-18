@@ -1,9 +1,10 @@
 // Ground, clutter, and the aperture side of free space.
 //
-// The two-ray check recomputes the interference sum here from the definition, in plain real
-// arithmetic with a perfect mirror (Γ = −1), sharing no code with core/ground.js:
+// The two-ray check recomputes the interference sum here from the definition, with the complex
+// Fresnel coefficient built inline from the surface's permittivity, sharing no code with
+// core/ground.js:
 //
-//     |Σ|² = (1/d_los − cos kΔ / d_ref)² + (sin kΔ / d_ref)²
+//     |Σ|² = |1/d_los + Γ e^(−jkΔ) / d_ref|²
 //
 // and the asymptote check holds the model to the textbook (h_t h_r / d²)² it is supposed to
 // converge to — including the part students never believe, that the frequency drops out.
@@ -213,6 +214,38 @@ export function groundChecks(check, mark) {
     }
     return Math.abs(worst - 6.0206) < 0.01;
   })(), true);
+
+  mark('reach: the path models run backwards');
+  // Each inverse is checked by running its answer forwards again through the model it inverts,
+  // and the anchor against the closed form at a frequency where the breakpoint is in the near field.
+  for (const [f, ht, hr] of [[1e6, 30, 2], [14.2e6, 30, 2], [146e6, 30, 2], [2.437e9, 10, 1.5]]) {
+    for (const allowed of [40, 90, 140]) {
+      const d = G.dualSlopeReach(allowed, f, ht, hr);
+      check(`dual slope at ${f / 1e6} MHz, ${allowed} dB: the reach costs exactly the budget`, G.dualSlopeLoss(d, f, ht, hr), allowed, 1e-9);
+    }
+  }
+  check('the dual-slope anchor is never inside the near field', (() => {
+    for (let lf = 5; lf <= 10.5; lf += 0.05) for (const [ht, hr] of [[1, 0.5], [30, 2], [300, 50]]) {
+      const f = 10 ** lf;
+      if (G.dualSlopeAnchor(f, ht, hr) < nearField(f) - 1e-9) return false;
+    }
+    return true;
+  })(), true);
+  {
+    // AM broadcast with 30 m and 2 m masts: 4hh/λ is 0.8 m, deep in the 47.7 m near field. The
+    // slope starts at λ/2π instead, where free space is 20 log₁₀ 2 at any frequency.
+    const f = 1e6, lam = C / f, allowed = 115;
+    check('at 1 MHz the 40 dB/decade slope starts at λ/2π, not at the breakpoint',
+      G.dualSlopeReach(allowed, f, 30, 2), (lam / (2 * Math.PI)) * 10 ** ((allowed - 20 * Math.log10(2)) / 40), 1e-9);
+    check('…which is about 25 km for AM broadcast’s budget, not the 3 km a −30 dB anchor gave', G.dualSlopeReach(allowed, f, 30, 2) / 1e3, 25, 0.04);
+  }
+  check('above the breakpoint, 10 dB more budget is a decade-quarter more reach', G.dualSlopeReach(150, 900e6, 30, 2) / G.dualSlopeReach(140, 900e6, 30, 2), 10 ** 0.25, 1e-9);
+  check('inside it, the dual slope is free space', G.dualSlopeReach(60, 900e6, 30, 2), (C / 900e6) / (4 * Math.PI) * 10 ** (60 / 20), 1e-9);
+  for (const n of [2, 2.9, 3.8]) for (const f of [1e6, 9e8]) {
+    const d = G.logDistanceReach(130, f, n);
+    check(`log-distance reach, n = ${n} at ${f / 1e6} MHz, runs forwards to the budget`, G.logDistance(d, f, n), 130, 1e-9);
+  }
+  check('n = 2 reaches exactly as far as free space', G.logDistanceReach(130, 9e8, 2), (C / 9e8) / (4 * Math.PI) * 10 ** (130 / 20), 1e-9);
 
   mark('ground: clutter');
   check('an exponent of 2 is free space', G.logDistance(5000, 900e6, 2), fspl(5000, 900e6), 1e-9);

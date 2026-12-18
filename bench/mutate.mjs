@@ -54,6 +54,9 @@ const MUTATIONS = [
   ['core/ground.js', 'conductivity term dropped from the permittivity', 'const ec = [s[2], -60 * lambda * s[3]];', 'const ec = [s[2], 0];'],
   ['core/ground.js', 'asymptote falls as d^3 not d^4', '(ht * hr) / (d * d)', '(ht * hr) / (d * d * d)'],
   ['core/ground.js', 'log-distance uses n not 10n', '10 * n * Math.log10', 'n * Math.log10'],
+  ['core/ground.js', 'dual-slope anchored at the breakpoint even inside the near field', 'Math.max(breakpoint(ht, hr, C / f), referenceDistance(f))', 'breakpoint(ht, hr, C / f)'],
+  ['core/ground.js', 'dual-slope reach uses 20 dB a decade past the anchor', 'a * 10 ** ((allowed - la) / 40)', 'a * 10 ** ((allowed - la) / 20)'],
+  ['core/ground.js', 'log-distance reach forgets the anchor loss', 'd0 * 10 ** ((allowed - l0) / (10 * n))', 'd0 * 10 ** (allowed / (10 * n))'],
 
   ['core/fading.js', 'Rayleigh outage uses 10^(-D/20)', '-(10 ** (-marginDb / 10))', '-(10 ** (-marginDb / 20))'],
   ['core/fading.js', 'Rician density drops the exp(-K)', 'Math.exp(-k - (k + 1) * r * r + x)', 'Math.exp(-(k + 1) * r * r + x)'],

@@ -32,7 +32,7 @@
 // n and σ are measured, not derived. The values here are the usual textbook ranges; they are
 // teaching figures, and the About page says so.
 
-import { fspl, nearField, C } from './pathloss.js';
+import { fspl, nearField, rangeForLoss, C } from './pathloss.js';
 import { mulberry32, gaussian } from './rng.js';
 
 // --- just enough complex arithmetic for one reflection coefficient ---------------------------
@@ -133,6 +133,39 @@ export const referenceDistance = (f) => Math.max(1, nearField(f));
 export const logDistance = (d, f, n, d0 = referenceDistance(f)) => fspl(d0, f) + 10 * n * Math.log10(Math.max(d, d0) / d0);
 
 /**
+ * How far a log-distance path reaches on a budget of `allowed` dB: logDistance run backwards.
+ * Below the anchor the model is free space, so the inverse is too.
+ */
+export function logDistanceReach(allowed, f, n, d0 = referenceDistance(f)) {
+  if (!(allowed > 0)) return 0;
+  const l0 = fspl(d0, f);
+  return allowed <= l0 ? rangeForLoss(allowed, f) : d0 * 10 ** ((allowed - l0) / (10 * n));
+}
+
+/**
+ * The dual-slope engineering form of two rays: free space out to the breakpoint, 40 dB a decade
+ * beyond it. Monotonic, so it can be inverted for a reach, which the exact interference sum
+ * cannot.
+ *
+ * The anchor is never allowed inside the near field. With ordinary masts at MF, 4hₜhᵣ/λ is under
+ * a metre (0.8 m for 30 m and 2 m at 1 MHz), where free-space loss is about −30 dB; anchoring
+ * the 40 dB/decade slope there under-reads the reach by nearly a decade. This is the same
+ * mistake referenceDistance() exists to prevent for the log-distance model.
+ */
+export const dualSlopeAnchor = (f, ht, hr) => Math.max(breakpoint(ht, hr, C / f), referenceDistance(f));
+
+export function dualSlopeLoss(d, f, ht, hr) {
+  const a = dualSlopeAnchor(f, ht, hr);
+  return d <= a ? fspl(d, f) : fspl(a, f) + 40 * Math.log10(d / a);
+}
+
+export function dualSlopeReach(allowed, f, ht, hr) {
+  if (!(allowed > 0)) return 0;
+  const a = dualSlopeAnchor(f, ht, hr), la = fspl(a, f);
+  return allowed <= la ? rangeForLoss(allowed, f) : a * 10 ** ((allowed - la) / 40);
+}
+
+/**
  * Synthetic measurements: the log-distance median with lognormal shadowing on top. Seeded, so a
  * share link reproduces the same scatter — and so the Measured tab has something to fit later.
  */
@@ -141,7 +174,7 @@ export function samples(ds, f, n, sigma, seed = 1) {
   return Array.from(ds, (d) => logDistance(d, f, n) + sigma * g());
 }
 
-/** Least-squares fit of n to (distance, loss) pairs, with d0 = 1 m. Returns n and the residual σ. */
+/** Least-squares fit of n to (distance, loss) pairs, anchored at referenceDistance(f). Returns n and the residual σ. */
 export function fitExponent(ds, losses, f, d0 = referenceDistance(f)) {
   const l0 = fspl(d0, f);
   let sxx = 0, sxy = 0;
