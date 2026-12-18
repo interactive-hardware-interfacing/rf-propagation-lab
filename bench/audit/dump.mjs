@@ -21,7 +21,7 @@ for (const [area, f, eta] of [[1.13097, 2.4e9, 0.55], [7.06858, 1.42e9, 0.6], [0
   out.pathloss.push({ area, f, eta, gain: P.gainFromAperture(area, f, eta) });
 }
 
-for (const [f, bw, nf, env] of [[1e6, 1e4, 8, 'rural'], [1.44e8, 2.4e3, 6, 'rural'], [9.15e8, 1.25e5, 6, 'city'], [2.437e9, 2e7, 6, 'residential']]) {
+for (const [f, bw, nf, env] of [[1e6, 1e4, 8, 'rural'], [1e6, 1e4, 8, 'quiet'], [3e6, 2.4e3, 10, 'galactic'], [1.44e8, 2.4e3, 6, 'quiet'], [2e8, 2.4e3, 6, 'city'], [9.15e8, 1.25e5, 6, 'city'], [2.437e9, 2e7, 6, 'residential'], [5e4, 500, 10, 'city']]) {
   const q = N.noiseFloor(f, bw, nf, env);
   out.noise.push({ f, bw, nf, env, fa: q.fa, total: q.total, dBm: q.dBm, thermal: N.thermalNoise(bw, nf) });
 }
@@ -38,7 +38,7 @@ for (const stages of [
 for (const s of SYSTEMS) {
   const m = MODES[s.mode];
   const p = { power: s.power, lineTx: s.lineTx, gTx: s.gTx, gRx: s.gRx, lineRx: s.lineRx, misc: 0,
-    f: s.f, d: s.d, bw: m.bw, nf: s.nf, snr: m.snr, env: 'rural', margin: 10 };
+    f: s.f, d: s.d, bw: m.bw, nf: s.nf, snr: m.snr, env: 'quiet', margin: 10 };
   const b = LB.budget(p);
   out.budget.push({ id: s.id, p, eirp: b.eirp, prx: b.prx, floor: b.floor.dBm, fa: b.floor.fa,
     nfSystem: b.nfSystem, sensitivity: b.sensitivity, snr: b.snr, margin: b.margin,

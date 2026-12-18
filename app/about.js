@@ -34,7 +34,7 @@ export const INFO = {
   },
   noise: {
     what: 'The budget’s N term on its own. Three cards: what arrives at the antenna against frequency, for four kinds of site, with the receiver’s own noise figure drawn across it; the same three components arranged three ways, to show what Friis’ noise formula is actually for; and every mode placed on the 10 log B floor by the signal-to-noise ratio it needs.',
-    how: `Thermal noise is kT₀B with kT₀ = ${K_DBM_HZ} dBm/Hz at the reference temperature T₀ = ${T0} K. External noise is a coarse median table in the style of ITU-R P.372, interpolated in log frequency, and is combined with the receiver by adding noise factors and subtracting the one kT₀B that both of them already count. The receiver chain is Friis’ noise formula evaluated as noise temperature, which is what the bars show: each stage’s own contribution divided by the gain ahead of it. A passive loss of L dB enters as a stage with gain −L dB and noise figure +L dB, which is why a feedline in front of everything adds its loss straight onto the system noise figure. The crossover frequency is found by bisection in log f on the same interpolated table.`,
+    how: `Thermal noise is kT₀B with kT₀ = ${K_DBM_HZ} dBm/Hz at the reference temperature T₀ = ${T0} K. External noise is ITU-R P.372’s median man-made noise (Table 1, Fₐₘ = c − d log₁₀ f, for city, residential, rural and quiet rural sites) with its galactic noise added as a power, and is combined with the receiver by adding noise factors and subtracting the one kT₀B that both of them already count. The receiver chain is Friis’ noise formula evaluated as noise temperature, which is what the bars show: each stage’s own contribution divided by the gain ahead of it. A passive loss of L dB enters as a stage with gain −L dB and noise figure +L dB, which is why a feedline in front of everything adds its loss straight onto the system noise figure. The crossover frequency is found by bisection in log f on the same interpolated table.`,
     eqs: [
       ['Friis’ noise formula', S`F_{sys} = F_1 + \frac{F_2 - 1}{G_1} + \frac{F_3 - 1}{G_1 G_2} + \cdots`,
         'The first stage sets the floor and everything after it is divided by all the gain in front of it. That single division is the whole argument for putting the preamp at the antenna rather than at the radio: it is the same three components either way, and several dB apart.',
@@ -199,7 +199,8 @@ const GENERAL = [
       'The clutter exponents come from mobile and indoor measurement campaigns between roughly 30 MHz and 6 GHz. Outside that band the third card on the Ground tab is extrapolating somebody else\u2019s data. Its reference distance is pinned to the far field for the same reason.',
       'A single knife edge describes one sharp isolated obstacle. With several significant edges it under-reads; deep in the shadow, past about v = 5, the edge\u2019s own shape and everything scattering in from the sides matter more than the model does.',
       'Diffraction round the Earth itself is smooth-sphere, not knife-edge, and a sphere diffracts far more than a ridge of the same height. Beyond the horizon this lab is optimistic, and past a few hundred kilometres nothing reaches by diffraction at all.',
-      'The external-noise table ends at 1 GHz and is held flat above it. Above a few GHz the sky is quieter than that, and above about 10 GHz water vapour makes it noisier again; neither is modelled.',
+      'P.372’s man-made noise lines were fitted between 0.3 and 250 MHz. Above that the lab extrapolates them, and never lets the antenna temperature fall below 290 K (Fₐ = 0 dB), because a terrestrial antenna sees warm ground over much of its pattern. A dish pointed at cold sky is quieter than that; above about 10 GHz water vapour makes the sky noisier again. Neither is modelled.',
+      'Atmospheric noise from lightning, which dominates much of MF and HF at night and in the tropics, is not modelled, and nor is the ionosphere shielding galactic noise below its critical frequency. Both make the floor below about 10 MHz more variable than the median shown here.',
       'Selection diversity assumes the branches fade independently, which is the most optimistic assumption in the lab. Real branches are correlated and buy less.',
     ],
   },
@@ -207,7 +208,7 @@ const GENERAL = [
     id: 'simplifications', title: 'Deliberate simplifications',
     items: [
       'Antennas are a gain number. No patterns, no polarisation, no height-gain: a real antenna is a lab of its own.',
-      'External noise is a coarse table in the style of ITU-R P.372, interpolated in log frequency. The real curves are fits to decades of measurement.',
+      'External noise is the median of ITU-R P.372’s man-made and galactic lines. Real noise varies by hour, season and site by tens of dB about that median, and has an impulsive part the median does not describe.',
       'The link budget is a median. Real links are distributions, which is what the Fading tab is for.',
       'This is a teaching model, not a planning tool. For siting a real station, use Radio Mobile, Splat! or VOACAP.',
     ],

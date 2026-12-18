@@ -187,8 +187,12 @@ which was changing displayed results rather than just edge cases:
   reference loss is 20 log₁₀(2) = 6.02 dB at any frequency, and the n = 2 identity still holds
   exactly. Above 48 MHz nothing changed. The same 1 m anchor was repeated in the Fading and
   Systems tabs and is fixed there too.
-- **Two rays past the radio horizon**, and **the external-noise table above 1 GHz**, both of
+- **Two rays past the radio horizon**, and **the P.372 noise lines above 250 MHz**, both of
   which are now stated in the readouts rather than silently extrapolated.
+- **A dual-slope two-ray anchored inside the near field.** The Systems tab anchored its
+  40 dB/decade slope at the breakpoint, which at 1 MHz is under a metre; AM's two-ray reach read
+  3 km instead of 25. `dualSlopeAnchor` in `core/ground.js` now takes the larger of the
+  breakpoint and `referenceDistance`.
 
 The lab's response to a boundary is to say where it is, not to clamp the output. Clamping would
 produce a plausible number from an inapplicable model, which is the failure this whole pass was
@@ -241,6 +245,13 @@ which end of a link a feedline loss belongs to.
   noise factor as Tₐ = T₀(fₐ − 1) rather than P.372's Tₐ = T₀ fₐ, and disagreed with the lab on
   six noise floors until that was fixed. An independent reference is only as good as the
   definitions it is built on, and disagreement means *one* of the two is wrong.
+
+What the audit could **not** find, until a later review: the external-noise table. `ref.py`
+copied the lab's own table and checked only that the interpolation agreed, so "shares no
+constants with the lab" was false for the one input every noise floor depends on. The table
+itself matched no published curve — 5 to 15 dB under ITU-R P.372 at MF and HF. The lab now uses
+P.372 Table 1 and its galactic line, and `ref.py` carries those constants as published.
+Agreement between two implementations is only evidence when their inputs are independent.
 
 Both reference planes are now checked against each other: the audit computes the budget at the
 antenna terminals and at the receiver's input and requires them to give the same SNR.

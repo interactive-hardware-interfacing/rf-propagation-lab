@@ -58,20 +58,25 @@ def audit_pathloss(rows):
 
 
 # ---------------------------------------------------------------------------- noise
-EXTERNAL = {
-    'city': [(0.3, 76), (1, 65), (3, 55), (10, 43), (30, 32), (100, 20), (300, 10), (1000, 2)],
-    'residential': [(0.3, 72), (1, 60), (3, 50), (10, 38), (30, 27), (100, 15), (300, 6), (1000, 1)],
-    'rural': [(0.3, 67), (1, 55), (3, 44), (10, 32), (30, 21), (100, 10), (300, 3), (1000, 0.5)],
-    'galactic': [(0.3, 60), (1, 48), (3, 37), (10, 26), (30, 16), (100, 6), (300, 1), (1000, 0.2)],
-}
+# ITU-R P.372 Table 1 (man-made noise, Fam = c - d log10 f_MHz, fitted over 0.3-250 MHz) and the
+# Recommendation's galactic line, 52 - 23 log10 f_MHz. Constants as published in P.372-9 to -13;
+# NOT copied from core/noise.js. An earlier version of this file copied the lab's own invented
+# table here, which meant the audit could only ever confirm the interpolation, never the numbers.
+#
+# The two stated modelling choices are applied as the lab documents them: below 0.3 MHz the
+# value is held at the band edge, and the result is floored at Fa = 0 dB (antenna at 290 K).
+P372_MAN_MADE = {'city': (76.8, 27.7), 'residential': (72.5, 27.7), 'rural': (67.2, 27.7), 'quiet': (53.6, 28.6)}
+P372_GALACTIC = (52.0, 23.0)
 
 
 def fa_ref(f_hz, env):
-    """Piecewise-linear in log10(f), clamped. np.interp does the interpolation."""
-    tbl = EXTERNAL[env]
-    x = np.log10([p[0] for p in tbl])
-    y = [p[1] for p in tbl]
-    return float(np.interp(np.log10(f_hz / 1e6), x, y))
+    mhz = max(f_hz / 1e6, 0.3)
+    c, d = P372_GALACTIC
+    lin = 10 ** ((c - d * np.log10(mhz)) / 10)
+    if env != 'galactic':
+        c, d = P372_MAN_MADE[env]
+        lin += 10 ** ((c - d * np.log10(mhz)) / 10)
+    return max(10 * np.log10(lin), 0.0)
 
 
 def audit_noise(rows):

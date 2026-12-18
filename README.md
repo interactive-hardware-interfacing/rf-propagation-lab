@@ -59,7 +59,7 @@ simplification is something to opt into and watch break. Whichever model is not 
 still drawn, faint and dashed, so the gap never needs a click to see. The shell owns the control
 (`Shell.buildModelControl`); a tab opts in by declaring `models: { simple, full }`. The Noise tab
 is the first to use it: its simple model is the one on every data sheet, kT₀B + NF, and in a city
-at 3 MHz it is 45 dB optimistic. Terrain is the clearest case: both models see the same ground
+at 3 MHz it is about 55 dB optimistic. Terrain is the clearest case: both models see the same ground
 and compute the same diffraction, and the only difference between them is the Earth's bulge, so
 the error is d₁d₂/2kR and a student can check it by hand.
 

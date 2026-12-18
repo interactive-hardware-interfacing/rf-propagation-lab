@@ -20,7 +20,7 @@ function numbers() {
   const out = {};
   const s = byId('lora'), m = MODES[s.mode];
   const p = { power: s.power, lineTx: s.lineTx, gTx: s.gTx, gRx: s.gRx, lineRx: s.lineRx, misc: 0,
-    f: s.f, d: s.d, bw: m.bw, nf: s.nf, snr: m.snr, env: 'rural', margin: 10 };
+    f: s.f, d: s.d, bw: m.bw, nf: s.nf, snr: m.snr, env: 'quiet', margin: 10 };
   const b = LB.budget(p);
   Object.assign(out, {
     budget_pathloss: b.pathLoss, budget_prx: b.prx, budget_floor: b.floor.dBm,
@@ -34,8 +34,8 @@ function numbers() {
   Object.assign(out, {
     noise_nf_none: nNone.nf, noise_nf_mast: nMast.nf, noise_nf_radio: nRadio.nf,
     noise_tsys_none: nNone.tSys,
-    noise_floor_default: N.noiseFloor(144e6, nm.bw, nNone.nf, 'rural').dBm,
-    noise_sens_default: N.sensitivity(N.noiseFloor(144e6, nm.bw, nNone.nf, 'rural').dBm, nm.snr),
+    noise_floor_default: N.noiseFloor(144e6, nm.bw, nNone.nf, 'quiet').dBm,
+    noise_sens_default: N.sensitivity(N.noiseFloor(144e6, nm.bw, nNone.nf, 'quiet').dBm, nm.snr),
     noise_simple_default: N.thermalNoise(nm.bw, nNone.nf),
   });
 
@@ -84,7 +84,7 @@ function numbers() {
   const sysRows = SYSTEMS.map((sy) => {
     const mm = MODES[sy.mode];
     return LB.budget({ power: sy.power, lineTx: sy.lineTx, gTx: sy.gTx, gRx: sy.gRx, lineRx: sy.lineRx,
-      misc: 0, f: sy.f, d: sy.d, bw: mm.bw, nf: sy.nf, snr: mm.snr, env: 'rural', margin: 10 });
+      misc: 0, f: sy.f, d: sy.d, bw: mm.bw, nf: sy.nf, snr: mm.snr, env: 'quiet', margin: 10 });
   });
   const reaches = sysRows.map((b, i) => P.rangeForLoss(b.maxPathLoss, SYSTEMS[i].f));
   Object.assign(out, {

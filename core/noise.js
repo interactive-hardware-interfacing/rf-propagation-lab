@@ -4,11 +4,12 @@
 //     N = −174 dBm/Hz + 10 log₁₀(B) + NF
 // The −174 is 10 log₁₀(kT₀ × 1000) with k = 1.380649×10⁻²³ J/K and T₀ = 290 K.
 //
-// Below about 30 MHz that is the wrong floor to use: atmospheric, galactic and man-made noise
-// arriving at the antenna is far above it, and the receiver's own noise figure stops mattering.
-// EXTERNAL holds median noise figures Fₐ (dB above kT₀B) in the ITU-R P.372 style, as a coarse
-// table the lab interpolates in log frequency. Real P.372 curves are smooth fits to decades of
-// measurement; these are a teaching approximation and the About page says so.
+// Below about 30 MHz that is the wrong floor to use: man-made and galactic noise arriving at the
+// antenna is far above it, and the receiver's own noise figure stops mattering. The external
+// noise here is ITU-R P.372's median man-made noise, Table 1 (Fam = c − d log₁₀ f_MHz, fitted
+// over 0.3–250 MHz) together with its galactic noise, 52 − 23 log₁₀ f_MHz. Atmospheric noise
+// from lightning, which dominates parts of MF and HF at night, is not modelled; nor is the
+// ionosphere shielding galactic noise below the critical frequency. The About page says both.
 
 // 10 log10(k T0 x 1000) with k = 1.380649e-23 J/K (exact, SI 2019) and T0 = 290 K. Written out
 // in full rather than rounded to -173.98: the rounding is only 0.005 dB, but every noise figure
@@ -24,32 +25,40 @@ export const nfFromTemp = (t) => 10 * Math.log10(1 + t / T0);
 export const thermalNoise = (bw, nf = 0) => K_DBM_HZ + 10 * Math.log10(bw) + nf;
 
 /**
- * Median external noise figure Fₐ, dB above kT₀B, by environment. Frequencies in MHz.
- * Man-made noise falls roughly as f^−2.8 and dominates the low end; galactic noise takes over
- * in the VHF range and falls away by UHF, leaving the receiver's own noise figure in charge.
+ * The environments P.372 Table 1 tabulates, plus galactic noise on its own (a site with no
+ * man-made noise at all). Every environment includes the galactic component.
  */
-export const ENVIRONMENTS = [['city', 'City'], ['residential', 'Residential'], ['rural', 'Quiet rural'], ['galactic', 'Galactic (no man-made)']];
+export const ENVIRONMENTS = [['city', 'City'], ['residential', 'Residential'], ['rural', 'Rural'], ['quiet', 'Quiet rural'], ['galactic', 'Galactic only (no man-made)']];
 
-const EXTERNAL = {
-  city: [[0.3, 76], [1, 65], [3, 55], [10, 43], [30, 32], [100, 20], [300, 10], [1000, 2]],
-  residential: [[0.3, 72], [1, 60], [3, 50], [10, 38], [30, 27], [100, 15], [300, 6], [1000, 1]],
-  rural: [[0.3, 67], [1, 55], [3, 44], [10, 32], [30, 21], [100, 10], [300, 3], [1000, 0.5]],
-  galactic: [[0.3, 60], [1, 48], [3, 37], [10, 26], [30, 16], [100, 6], [300, 1], [1000, 0.2]],
-};
+/** ITU-R P.372 Table 1: Fam = c − d log₁₀(f / 1 MHz), in dB above kT₀B. */
+export const MAN_MADE = { city: [76.8, 27.7], residential: [72.5, 27.7], rural: [67.2, 27.7], quiet: [53.6, 28.6] };
+export const GALACTIC = [52.0, 23.0];
+/** The band P.372 fitted the man-made lines over, in Hz. */
+export const P372_BAND = [0.3e6, 250e6];
 
-/** Fₐ in dB at a frequency in Hz, interpolated in log f and clamped at the table's ends. */
+/**
+ * The lowest external noise figure a terrestrial antenna is allowed, in dB. Fa = 0 dB is an
+ * antenna temperature of T₀ = 290 K. Above a few hundred MHz the P.372 lines fall below it, but an
+ * antenna near the ground sees warm ground over much of its pattern, so its temperature does not
+ * fall far below 290 K; a dish pointed at the sky (Moonbounce) needs the sky temperature instead.
+ * This floor is a stated assumption, and a consequence of it is that a receive feedline never
+ * costs more than its own loss: with a colder antenna it would.
+ */
+export const FA_FLOOR_DB = 0;
+
+const lineDb = ([c, d], mhz) => c - d * Math.log10(mhz);
+
+/**
+ * Median external noise figure Fₐ in dB above kT₀B, at a frequency in Hz: the man-made line and
+ * the galactic line added as powers. Below 0.3 MHz the value is held at the band edge rather than
+ * extrapolated upwards; above 250 MHz the lines are extrapolated and the result is floored at
+ * FA_FLOOR_DB.
+ */
 export function externalNoiseFigure(f, env = 'residential') {
-  const t = EXTERNAL[env] ?? EXTERNAL.residential, mhz = f / 1e6;
-  if (mhz <= t[0][0]) return t[0][1];
-  if (mhz >= t[t.length - 1][0]) return t[t.length - 1][1];
-  for (let i = 1; i < t.length; i++) {
-    if (mhz <= t[i][0]) {
-      const [f0, a0] = t[i - 1], [f1, a1] = t[i];
-      const w = (Math.log10(mhz) - Math.log10(f0)) / (Math.log10(f1) - Math.log10(f0));
-      return a0 + w * (a1 - a0);
-    }
-  }
-  return 0;
+  const mhz = Math.max(f, P372_BAND[0]) / 1e6;
+  let lin = 10 ** (lineDb(GALACTIC, mhz) / 10);
+  if (env !== 'galactic') lin += 10 ** (lineDb(MAN_MADE[env] ?? MAN_MADE.residential, mhz) / 10);
+  return Math.max(10 * Math.log10(lin), FA_FLOOR_DB);
 }
 
 /**
@@ -73,7 +82,11 @@ export function externalNoiseFigure(f, env = 'residential') {
  * noise does — it takes the signal and the noise down together.
  */
 export function noiseFloor(f, bw, nf, env = 'residential', feedLoss = 0) {
-  const fa = externalNoiseFigure(f, env);
+  return noiseFloorFromFa(externalNoiseFigure(f, env), bw, nf, feedLoss);
+}
+
+/** The same, from an external noise figure Fₐ in dB directly, for cases no environment covers. */
+export function noiseFloorFromFa(fa, bw, nf, feedLoss = 0) {
   const L = 10 ** (feedLoss / 10);
   const fExt = (10 ** (fa / 10) - 1) / L, fRx = 10 ** (nf / 10);
   const total = 10 * Math.log10(fExt + fRx);

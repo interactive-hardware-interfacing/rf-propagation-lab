@@ -149,21 +149,25 @@ export function noiseChecks(check, mark) {
     const atAntenna = 10 * Math.log10(10 ** (N.externalNoiseFigure(1e8, 'rural') / 10) + lin * 10 ** 0.6 - 1);
     check(`${L} dB of feedline: both reference planes give the same SNR`, eff + L, atAntenna, 1e-12);
   }
-  check('enough feedline leaves the receiver’s own figure in charge', N.noiseFloor(1e6, 1e4, 6, 'city', 80).total, 6, 0.01);
+  // a city at 1 MHz is 77 dB above kT0B, so it takes about 100 dB of cable to bury it
+  check('enough feedline leaves the receiver’s own figure in charge', N.noiseFloor(1e6, 1e4, 6, 'city', 100).total, 6, 0.01);
   check('…and the approach to it is monotonic', (() => {
     let prev = Infinity;
-    for (let L = 0; L <= 80; L += 2) { const v = N.noiseFloor(1e6, 1e4, 6, 'city', L).total; if (v > prev) return false; prev = v; }
+    for (let L = 0; L <= 100; L += 2) { const v = N.noiseFloor(1e6, 1e4, 6, 'city', L).total; if (v > prev) return false; prev = v; }
     return prev > 6 - 1e-9;
   })(), true);
-  // 65 dB is the table's own published value for a city at 1 MHz, so this pins the table
-  // entry and the combination formula at once
-  check('…and none at all leaves the external noise in charge', N.noiseFloor(1e6, 1e4, 6, 'city', 0).total, 65, 0.001);
+  // ITU-R P.372 Table 1 gives a city 76.8 dB of man-made noise at 1 MHz, and its galactic line
+  // 52 dB; written out here from the published constants, not read from the lab. (This check
+  // used to compare against 65 dB, described as "the table's own published value": it was the
+  // lab's own invented table, so the check could only confirm the lab agreed with itself.)
+  check('…and none at all leaves the external noise in charge', N.noiseFloor(1e6, 1e4, 6, 'city', 0).total,
+    10 * Math.log10(10 ** 7.68 + 10 ** 5.2 - 1 + 10 ** 0.6), 1e-9);
 
   mark('budget: what a feedline loss actually costs');
   const marginOf = (over = {}) => {
     const sy = byId(over.id ?? 'wifi'), md = MODES[sy.mode];
     return LB.budget({ power: sy.power, lineTx: sy.lineTx, gTx: sy.gTx, gRx: sy.gRx, lineRx: sy.lineRx,
-      misc: 0, f: sy.f, d: sy.d, bw: md.bw, nf: sy.nf, snr: md.snr, env: 'rural', margin: 10, ...over }).margin;
+      misc: 0, f: sy.f, d: sy.d, bw: md.bw, nf: sy.nf, snr: md.snr, env: 'quiet', margin: 10, ...over }).margin;
   };
   for (const id of ['am-broadcast', 'fm-broadcast', 'ham-hf', 'ham-vhf', 'lora', 'wifi']) {
     const base = byId(id);
@@ -176,17 +180,45 @@ export function noiseChecks(check, mark) {
     marginOf({ id: 'am-broadcast' }) - marginOf({ id: 'am-broadcast', lineRx: 1 }), 0, 0.01);
   check('Wi-Fi: a dB at the receiver costs the full dB, because the receiver is the noise',
     marginOf({ id: 'wifi' }) - marginOf({ id: 'wifi', lineRx: byId('wifi').lineRx + 1 }), 1, 0.05);
-  check('…and never more than the full dB, on any preset', ['am-broadcast', 'fm-broadcast', 'ham-hf', 'ham-vhf', 'lora', 'wifi'].every((id) => {
+  // "Never more than the full dB" is not physics, it is a consequence of the lab's stated floor on
+  // the antenna temperature (Fa >= 0 dB, i.e. Ta >= 290 K). It holds on every preset because of
+  // that floor, and the next two checks say so explicitly rather than presenting it as a law.
+  check('…and never more than the full dB, on any preset, given the Fₐ ≥ 0 dB floor', ['am-broadcast', 'fm-broadcast', 'ham-hf', 'ham-vhf', 'lora', 'wifi'].every((id) => {
     const base = byId(id);
     const cost = marginOf({ id }) - marginOf({ id, lineRx: base.lineRx + 1 });
     return cost >= -1e-9 && cost <= 1 + 1e-9;
   }), true);
+  check('the floor is the stated one: an antenna never reads colder than 290 K', N.FA_FLOOR_DB, 0, 0);
+  {
+    // With a cold antenna (Ta = 29 K, Fa = −10 dB, a dish on quiet sky) and a 0.5 dB receiver, a
+    // dB of cable ahead of the receiver costs far more than a dB: T_sys goes from 29 + 35 to
+    // 29 + 75 + 44 K. The same formula the lab uses, fed that Fa, has to say so.
+    const cost = (L) => N.noiseFloorFromFa(-10, 1, 0.5, L).total + L - N.noiseFloorFromFa(-10, 1, 0.5, 0).total;
+    const tRx = 290 * (10 ** 0.05 - 1), l = 10 ** 0.1;
+    check('with a cold antenna a dB of receive cable costs much more than a dB', cost(1),
+      10 * Math.log10((29 + 290 * (l - 1) + l * tRx) / (29 + tRx)), 1e-9);
+  }
 
   mark('noise: external, and where it stops mattering');
-  check('external noise is huge at 1 MHz', N.externalNoiseFigure(1e6, 'residential'), 60, 2);
-  check('and gone by 1 GHz', N.externalNoiseFigure(1e9, 'residential') < 2, true);
-  check('a city is noisier than quiet countryside', N.externalNoiseFigure(3e6, 'city') > N.externalNoiseFigure(3e6, 'rural'), true);
-  check('interpolation is monotone in frequency', N.externalNoiseFigure(2e6, 'rural') > N.externalNoiseFigure(20e6, 'rural'), true);
+  // Against ITU-R P.372 Table 1 (Fam = c − d log10 f_MHz) and its galactic line (52 − 23 log10 f),
+  // with the constants written out here from the Recommendation. The man-made and galactic
+  // medians add as powers.
+  const p372 = (c, d, mhz) => 10 * Math.log10(10 ** ((c - d * Math.log10(mhz)) / 10) + 10 ** ((52 - 23 * Math.log10(mhz)) / 10));
+  check('P.372 residential at 1 MHz: 72.5 dB plus galactic', N.externalNoiseFigure(1e6, 'residential'), p372(72.5, 27.7, 1), 1e-9);
+  check('P.372 city at 10 MHz: 76.8 − 27.7 dB plus galactic', N.externalNoiseFigure(10e6, 'city'), p372(76.8, 27.7, 10), 1e-9);
+  check('P.372 rural at 30 MHz', N.externalNoiseFigure(30e6, 'rural'), p372(67.2, 27.7, 30), 1e-9);
+  check('P.372 quiet rural at 3 MHz, with its steeper 28.6 dB slope', N.externalNoiseFigure(3e6, 'quiet'), p372(53.6, 28.6, 3), 1e-9);
+  check('galactic alone at 20 MHz is 52 − 23 log₁₀ 20', N.externalNoiseFigure(20e6, 'galactic'), 52 - 23 * Math.log10(20), 1e-9);
+  check('below the 0.3 MHz edge of the fits the value is held, not extrapolated', N.externalNoiseFigure(0.1e6, 'city'), p372(76.8, 27.7, 0.3), 1e-9);
+  check('by 1 GHz every environment is down to the 0 dB floor', N.ENVIRONMENTS.every(([k]) => N.externalNoiseFigure(1e9, k) === 0), true);
+  check('a city is noisier than quiet countryside', N.externalNoiseFigure(3e6, 'city') > N.externalNoiseFigure(3e6, 'quiet'), true);
+  check('the four P.372 categories are in order at every frequency below 250 MHz', (() => {
+    for (let lf = 5.5; lf <= 8.3; lf += 0.05) {
+      const f = 10 ** lf, v = ['city', 'residential', 'rural', 'quiet', 'galactic'].map((k) => N.externalNoiseFigure(f, k));
+      for (let i = 1; i < v.length; i++) if (v[i] > v[i - 1] + 1e-9) return false;
+    }
+    return true;
+  })(), true);
   {
     const hf = N.noiseFloor(7e6, 2.4e3, 6, 'residential');
     check('on HF the external noise sets the floor', hf.externalDominates, true);

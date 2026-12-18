@@ -58,7 +58,7 @@ export default {
     this.ld = getNum(st, 'bu_d', Math.log10(d.d), 0, 7.5);
     this.mode = getStr(st, 'bu_m', d.mode, Object.keys(MODES));
     this.nf = getNum(st, 'bu_nf', d.nf, 0, 20);
-    this.env = getStr(st, 'bu_e', 'rural', N.ENVIRONMENTS.map((e) => e[0]));
+    this.env = getStr(st, 'bu_e', 'quiet', N.ENVIRONMENTS.map((e) => e[0]));
     this.fade = getNum(st, 'bu_fm', 10, 0, 40);
     const c = shell.controlsEl, up = () => shell.update();
     // A preset changes almost every control at once, so the panel is rebuilt from the new values

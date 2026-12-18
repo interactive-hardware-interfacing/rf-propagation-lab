@@ -14,7 +14,7 @@
 //      is the whole reason they exist.
 //
 // This is the tab the simple/full convention is easiest to see on: the simple model is the one
-// every data sheet quotes, kT0B + NF, and at 3 MHz it is 40 dB optimistic.
+// every data sheet quotes, kT0B + NF, and in a city at 3 MHz it is over 50 dB optimistic.
 
 import * as N from '../../core/noise.js';
 import { MODES } from '../../core/systems.js';
@@ -25,7 +25,8 @@ import { COLORS, fmtEng } from '../plot.js';
 
 const PLACES = [['none', 'None'], ['radio', 'At the radio'], ['mast', 'At the antenna']];
 const PLACE_NOTE = { none: 'feedline, then radio', radio: 'feedline, then preamp, then radio', mast: 'preamp at the antenna, then feedline, then radio' };
-const ENV_COLOR = { city: COLORS.red, residential: COLORS.orange, rural: COLORS.green, galactic: COLORS.blue };
+// read at draw time, not when the module loads, so the dark theme's palette applies
+const ENV_COLOR = (k) => ({ city: COLORS.red, residential: COLORS.orange, rural: COLORS.green, quiet: COLORS.teal, galactic: COLORS.blue })[k];
 
 export default {
   id: 'noise',
@@ -56,7 +57,7 @@ export default {
   init(shell, st) {
     this.lf = getNum(st, 'no_f', Math.log10(144e6), 5, 10);
     this.mode = getStr(st, 'no_m', 'ssb', Object.keys(MODES));
-    this.env = getStr(st, 'no_e', 'rural', N.ENVIRONMENTS.map((e) => e[0]));
+    this.env = getStr(st, 'no_e', 'quiet', N.ENVIRONMENTS.map((e) => e[0]));
     this.nf = getNum(st, 'no_nf', 6, 0, 20);
     this.feed = getNum(st, 'no_fl', 3, 0, 12);
     this.pa = getStr(st, 'no_pa', 'none', PLACES.map((p) => p[0]));
@@ -145,10 +146,10 @@ export default {
   /** Fa against frequency for all four environments, with the receiver's own figure across it. */
   drawCurves(P, p) {
     const nfSys = this.cur.c.nf;
-    P.begin({ x: [1e5, 1e10], y: [-4, 82], xlog: true, xLabel: 'frequency', yLabel: 'dB above kT₀B', xFmt: (v) => fmtEng(v, 'Hz').replace(' ', '') });
+    P.begin({ x: [1e5, 1e10], y: [-4, 96], xlog: true, xLabel: 'frequency', yLabel: 'dB above kT₀B', xFmt: (v) => fmtEng(v, 'Hz').replace(' ', '') });
     for (const c of this.curves) {
       const sel = c.k === p.env;
-      P.line(this.fs, c.ys, { color: ENV_COLOR[c.k], width: sel ? 2.2 : 1.1, alpha: sel ? 1 : 0.4, dash: sel ? null : [4, 3] });
+      P.line(this.fs, c.ys, { color: ENV_COLOR(c.k), width: sel ? 2.2 : 1.1, alpha: sel ? 1 : 0.4, dash: sel ? null : [4, 3] });
     }
     P.hline(nfSys, { color: COLORS.ink, dash: [6, 4] });
     P.line(this.fs, this.totalCurve, { color: COLORS.ink2, width: 1.4, alpha: 0.75 });
@@ -159,10 +160,10 @@ export default {
       P.text(this.crossover, 44, `${right ? '' : ' '}crossover ${fmtEng(this.crossover, 'Hz')}${right ? ' ' : ''}`, { align: right ? 'right' : 'left', color: COLORS.gray, bg: COLORS.labelBg });
     }
     P.vline(p.f, { color: COLORS.ink2, dash: [2, 3] });
-    P.points([p.f], [this.fa], { color: ENV_COLOR[p.env], r: 5 });
+    P.points([p.f], [this.fa], { color: ENV_COLOR(p.env), r: 5 });
     P.text(1.3e5, nfSys, `receiver ${nfSys.toFixed(1)} dB`, { align: 'left', dy: -9, color: COLORS.ink, bg: COLORS.labelBg });
     P.legend([
-      ...N.ENVIRONMENTS.map(([k, label]) => ({ label, color: ENV_COLOR[k], dash: k === p.env ? null : [4, 3] })),
+      ...N.ENVIRONMENTS.map(([k, label]) => ({ label, color: ENV_COLOR(k), dash: k === p.env ? null : [4, 3] })),
       { label: 'the two together', color: COLORS.ink2 },
     ], { corner: 'tr' });
   },
@@ -238,8 +239,11 @@ export default {
       { label: 'Preamp: antenna vs radio', value: `${(radio.c.nf - mast.c.nf).toFixed(2)} dB`, note: 'how much lower the system noise figure is with the preamp at the antenna instead of at the radio' },
       { label: 'Preamp: antenna vs none', value: `${(none.c.nf - mast.c.nf).toFixed(2)} dB`, note: 'against the same chain with no preamp at all' },
     );
-    if (p.f > 1e9) {
-      out.push({ warn: `The external-noise table ends at 1 GHz and is held flat above it, so the F\u2090 shown here is an extrapolation. Above a few GHz the sky gets quieter than this, and above about 10 GHz water vapour makes it noisier again \u2014 neither is modelled.` });
+    if (p.f > N.P372_BAND[1]) {
+      out.push({ warn: `P.372\u2019s man-made noise lines were fitted up to 250 MHz. Above that the lab extrapolates them and never lets the antenna temperature fall below 290 K (F\u2090 = 0 dB), since an antenna near the ground sees warm ground. A dish pointed at cold sky would be quieter than this; neither that nor the water-vapour noise above 10 GHz is modelled.` });
+    }
+    if (p.f < 10e6) {
+      out.push({ warn: `Below about 10 MHz the median shown here leaves out atmospheric noise from lightning, which often dominates at night, and${p.env === 'galactic' ? ' includes galactic noise the ionosphere would mostly turn back' : ' ignores the ionosphere turning back galactic noise'}. Real floors here swing by tens of dB with the hour and season.` });
     }
     if (c.full.externalDominates) {
       out.push({ warn: `At ${fmtEng(p.f, 'Hz')} the noise arriving at the antenna is ${(this.fa - c.c.nf).toFixed(0)} dB above the receiver’s own. Moving the preamp, or buying a quieter one, changes the floor by ${(radio.full.dBm - mast.full.dBm).toFixed(2)} dB — a better antenna or a quieter site is the only thing that helps here.` });

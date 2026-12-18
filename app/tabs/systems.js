@@ -51,7 +51,7 @@ export default {
     this.model = getStr(st, 'sy_m', 'free', MODELS.map((m) => m[0]));
     this.n = getNum(st, 'sy_n', 3.0, 2, 4.5);
     this.fade = getNum(st, 'sy_fm', 10, 0, 40);
-    this.env = getStr(st, 'sy_e', 'rural', N.ENVIRONMENTS.map((e) => e[0]));
+    this.env = getStr(st, 'sy_e', 'quiet', N.ENVIRONMENTS.map((e) => e[0]));
     this.ht = getNum(st, 'sy_ht', 30, 1, 300);
     this.hr = getNum(st, 'sy_hr', 2, 0.5, 50);
     const c = shell.controlsEl, up = () => shell.update();
