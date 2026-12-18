@@ -15,7 +15,7 @@ import * as FD from '../../core/fading.js';
 
 const FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'golden.json');
 
-/** The defaults each tab starts from (keep in step with the tabs' init). */
+/** The defaults each tab starts from. bench/tests/tabs.js checks these against the tabs' own compute(). */
 function numbers() {
   const out = {};
   const s = byId('lora'), m = MODES[s.mode];

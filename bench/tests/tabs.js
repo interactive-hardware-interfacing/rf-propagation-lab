@@ -1,0 +1,119 @@
+// The tabs themselves, run under node through bench/fakedom.js.
+//
+// Everything else in the bench checks core/. That is where the physics is, but the bugs a student
+// actually saw were in app/tabs/: a preset that changed the numbers and not the controls, a fade
+// record drawn from a different channel than its margin, a reach anchored inside the near field.
+// None of the core checks could see those, because the tab code never ran. These checks run the
+// real init/compute/readouts path, with the tab's own defaults, and test what it hands the page.
+
+import { installFakeDom, runTab, recordingPlot } from '../fakedom.js';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+installFakeDom();
+const { TABS } = await import('../../app/tabs/index.js');
+const { COLORS, PALETTES, setPlotTheme } = await import('../../app/plot.js');
+const F = await import('../../core/fading.js');
+const G = await import('../../core/ground.js');
+const LB = await import('../../core/linkbudget.js');
+const { SYSTEMS, MODES, byId } = await import('../../core/systems.js');
+
+const tab = (id) => TABS.find((t) => t.id === id);
+const GOLDEN = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'golden.json'), 'utf8'));
+
+export function tabChecks(check, mark) {
+  mark('tabs: every tab runs from its defaults');
+  for (const t of TABS) {
+    const { readouts } = runTab(t);
+    const text = readouts.map((r) => `${r.label ?? ''} ${r.value ?? ''} ${r.warn ?? ''}`).join(' | ');
+    check(`${t.id}: readouts are all finite`, !/NaN|undefined|Infinity(?! dB)/.test(text), true);
+    // the share link has to reproduce the state: init from getState() and get getState() back
+    const st = Object.fromEntries(Object.entries(t.getState()).map(([k, v]) => [k, String(v)]));
+    const again = runTab(t, st).tab.getState();
+    check(`${t.id}: getState() survives a round trip through init`, JSON.stringify(Object.fromEntries(Object.entries(again).map(([k, v]) => [k, String(v)]))) === JSON.stringify(st), true);
+  }
+
+  mark('tabs: golden is computed the way the tabs compute');
+  // bench/tests/golden.js re-derives each tab's default numbers from core/ by hand, with a note to
+  // "keep in step with the tabs' init". Nothing enforced that; these do.
+  {
+    const b = runTab(tab('budget')).tab.b;
+    check('Budget default margin is the golden one', b.margin, GOLDEN.budget_margin, 1e-12);
+    check('Budget default sensitivity is the golden one', b.sensitivity, GOLDEN.budget_sens, 1e-12);
+    const n = runTab(tab('noise')).tab;
+    check('Noise default floor is the golden one', n.cur.floor, GOLDEN.noise_floor_default, 1e-12);
+    const s = runTab(tab('systems')).tab;
+    check('Systems default spread is the golden one', s.decades, GOLDEN.sy_reach_spread_decades, 1e-12);
+    const fd = runTab(tab('fading')).tab;
+    check('Fading default margin is the golden one', fd.need, GOLDEN.fd_rayleigh_99, 1e-9);
+    const te = runTab(tab('terrain')).tab;
+    check('Terrain default loss is the golden one', te.full.loss, GOLDEN.terrain_loss_full, 1e-12);
+    const gr = runTab(tab('ground')).tab;
+    check('Ground default two-ray loss is the golden one', gr.here.loss, GOLDEN.gr_two_ray, 1e-12);
+  }
+
+  mark('tabs: Budget presets');
+  for (const sys of SYSTEMS) {
+    const { tab: t, shell } = runTab(tab('budget'));
+    const sel = shell.controlsEl.all('select')[0];
+    sel.value = sys.id; sel.dispatch('change');
+    check(`choosing ${sys.id} asks the shell to rebuild the controls`, shell.reloads, 1, 0);
+    const st = Object.fromEntries(Object.entries(t.getState()).map(([k, v]) => [k, String(v)]));
+    const re = runTab(tab('budget'), st).tab;
+    check(`${sys.id}: the rebuilt tab carries the preset`, re.sys === sys.id && re.mode === sys.mode && re.power === sys.power && re.gRx === sys.gRx && re.nf === sys.nf, true);
+  }
+  check('the listen note names the carrier the clips use', /\b440 Hz\b/.test(tab('budget').listenNote), true);
+
+  mark('tabs: the Fading record is the channel its margin is for');
+  for (const [dist, branches] of [['rayleigh', '1'], ['rayleigh', '2'], ['rician', '3'], ['shadow', '2']]) {
+    const t = runTab(tab('fading'), { fd_t: dist, fd_b: branches }).tab;
+    const want = F.series(1400, { ...t.opts(), seed: t.seed, rate: dist === 'shadow' ? 0.011 : 0.055 });
+    check(`${dist}, ${branches} branch(es): the card draws that channel`, t.env.every((v, i) => v === want[i]), true);
+  }
+  {
+    const one = runTab(tab('fading'), { fd_b: '1' }).tab.env, two = runTab(tab('fading'), { fd_b: '2' }).tab.env;
+    check('two branches never draw a deeper fade than one', two.every((v, i) => v >= one[i]), true);
+  }
+
+  mark('tabs: Systems reach');
+  {
+    const t = runTab(tab('systems'), { sy_m: 'tworay' }).tab;
+    const am = t.rows.find((r) => r.s.id === 'am-broadcast');
+    check('two-ray AM reach is the core dual-slope inverse', am.reach, G.dualSlopeReach(am.b.maxPathLoss, am.s.f, t.ht, t.hr), 1e-12);
+    check('…and is not the 3 km an anchor inside the near field gave', am.reach > 20e3, true);
+    check('the near-field warning is shown', t.readouts().some((r) => r.warn && r.warn.includes('near field')), true);
+    const c = runTab(tab('systems'), { sy_m: 'clutter', sy_n: '3.5' }).tab;
+    for (const r of c.rows) check(`clutter reach for ${r.s.id} is the core log-distance inverse`, r.reach, G.logDistanceReach(r.b.maxPathLoss, r.s.f, 3.5), 1e-12);
+    // and the table each row comes from is the budget for that preset
+    for (const r of c.rows) {
+      const m = MODES[r.s.mode];
+      const b = LB.budget({ ...byId(r.s.id), misc: 0, bw: m.bw, snr: m.snr, env: c.env, margin: c.fade });
+      check(`${r.s.id}: the table row is that preset's budget`, r.b.maxPathLoss, b.maxPathLoss, 1e-12);
+    }
+  }
+
+  mark('tabs: Ground with a perfect conductor');
+  {
+    const v = runTab(tab('ground'), { gr_s: 'pec', gr_pol: 'v', gr_d: '4.7' }).readouts;
+    const text = v.map((r) => `${r.note ?? ''} ${r.warn ?? ''}`).join(' ');
+    check('vertical: the readouts do not claim 40 dB a decade', !/falling at 40 dB a decade/.test(text), true);
+    check('…and say the rays add', /Γ = \+1/.test(text), true);
+    const h = runTab(tab('ground'), { gr_s: 'pec', gr_pol: 'h', gr_d: '4.7' }).readouts;
+    check('horizontal: it is the textbook case and says so', h.some((r) => r.warn && r.warn.includes('textbook two-ray model, Γ = −1')), true);
+  }
+
+  mark('tabs: plots follow the theme');
+  {
+    const t = runTab(tab('noise')).tab;
+    for (const theme of ['light', 'dark']) {
+      setPlotTheme(theme);
+      const P = recordingPlot();
+      t.drawCurves(P, t.p());
+      const colours = new Set(P.calls.filter((c) => c.m === 'line').map((c) => c.args[2]?.color));
+      check(`Noise curves use the ${theme} palette`, colours.has(PALETTES[theme].red) && colours.has(PALETTES[theme].teal), true);
+    }
+    setPlotTheme('light');
+    check('the palette is restored', COLORS.red === PALETTES.light.red, true);
+  }
+}

@@ -208,6 +208,11 @@ three is the one that looks most like a test suite.
    weakness. Every numeric expectation in it should be a closed form worked out in the test, a
    published figure with its source named, a round-trip or invariant, or a cross-check between
    two independent routes. Numbers copied from a run of the lab prove nothing but self-consistency.
+   The bench also runs the tabs themselves: `bench/tests/tabs.js` builds each tab under a minimal
+   fake DOM (`bench/fakedom.js`), runs its real init → compute → readouts path from its own
+   defaults, and checks that golden's hand-written defaults match what the tabs compute. Before
+   it existed every bug a review found was in `app/tabs/`, where nothing ran; the mutation
+   harness now puts each of those bugs back to prove the bench sees it.
 2. **`npm run verify`** — the independent reference, below. Slow, needs SciPy, run it when the
    physics changes. This is the layer that settles disagreements.
 3. **`npm run mutate`** — the check on the checks. It breaks the lab on purpose and confirms the

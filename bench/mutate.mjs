@@ -2,7 +2,7 @@
 // whatever the lab happens to compute?
 //
 // Every mutation below is a small, plausible wrong answer - a dropped term, a flipped sign, a
-// constant off by a bit. A mutation that the bench FAILS on is "killed": some check was really
+// constant off by a bit - in core/, or a bug of the kind found in app/tabs/. A mutation that the bench FAILS on is "killed": some check was really
 // pinning that behaviour. A mutation that SURVIVES is a hole: the lab could be wrong there and
 // nothing would notice.
 //
@@ -75,6 +75,15 @@ const MUTATIONS = [
   ['core/systems.js', 'LoRa bandwidth typed as 125 Hz not 125 kHz', "snr: -20, bw: 125e3", "snr: -20, bw: 125"],
   ['core/systems.js', 'Wi-Fi robust rate needs 3 dB more SNR than it does', "ofdmlow: { name: 'OFDM, BPSK 1/2', snr: 5", "ofdmlow: { name: 'OFDM, BPSK 1/2', snr: 8"],
   ['core/systems.js', 'a preset loses 10 dB of transmitter power', "id: 'lora', name: 'LoRa (915 MHz)', region: 'us', checked: 2026,\n    f: 915e6, power: 14", "id: 'lora', name: 'LoRa (915 MHz)', region: 'us', checked: 2026,\n    f: 915e6, power: 4"],
+
+  // The tab layer. These put back, one at a time, the bugs a review found in app/tabs/ that no
+  // check could see while the bench only ran core/ (bench/tests/tabs.js runs the real tabs).
+  ['app/tabs/budget.js', 'a preset changes the numbers but not the controls', 'this.preset(v); shell.reload(); }));', 'this.preset(v); up(); }));'],
+  ['app/tabs/fading.js', 'the fade record ignores the selected channel and diversity', 'this.env = F.series(1400, { ...this.opts(), seed: this.seed,', "this.env = F.series(1400, { k: this.dist === 'rician' ? this.k : 0, seed: this.seed,"],
+  ['app/tabs/systems.js', 'two-ray reach anchored at the breakpoint, inside the near field', 'return GR.dualSlopeReach(allowed, f, this.ht, this.hr);', 'return GR.breakpoint(this.ht, this.hr, C / f) * 10 ** ((allowed - (20 * Math.log10(GR.breakpoint(this.ht, this.hr, C / f)) + 20 * Math.log10(f) - 147.55221677811662)) / 40);'],
+  ['app/tabs/noise.js', 'environment colours captured from the light palette at load', 'const ENV_COLOR = (k) => ({ city: COLORS.red, residential: COLORS.orange, rural: COLORS.green, quiet: COLORS.teal, galactic: COLORS.blue })[k];', 'const ENV_TABLE = { city: COLORS.red, residential: COLORS.orange, rural: COLORS.green, quiet: COLORS.teal, galactic: COLORS.blue }; const ENV_COLOR = (k) => ENV_TABLE[k];'],
+  ['app/tabs/ground.js', 'a perfect conductor with vertical polarisation described as textbook', "get inPhaseMirror() { return this.surface === 'pec' && this.pol === 'v'; },", 'get inPhaseMirror() { return false; },'],
+  ['app/tabs/budget.js', 'the listen note names a carrier the clips do not use', 'a 440 Hz carrier', 'an 880 Hz carrier'],
 ];
 
 const only = process.argv[2];

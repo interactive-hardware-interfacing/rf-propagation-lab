@@ -20,6 +20,7 @@ import { fadingChecks } from './tests/fading.js';
 import { aboutChecks } from './tests/about.js';
 import { appChecks } from './tests/app.js';
 import { goldenChecks } from './tests/golden.js';
+import { tabChecks } from './tests/tabs.js';
 
 const t0 = Date.now();
 const runner = makeRunner();
@@ -34,6 +35,7 @@ terrainChecks(check, mark);
 fadingChecks(check, mark);
 await aboutChecks(check, mark);
 appChecks(check, mark);
+tabChecks(check, mark);
 goldenChecks(check, mark, { freeze: process.argv.includes('--freeze') });
 
 mark('modules parse');
