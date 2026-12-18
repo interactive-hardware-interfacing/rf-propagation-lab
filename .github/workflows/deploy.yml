@@ -9,10 +9,12 @@ on:
 permissions:
   contents: read
 
-# a newer push to the same branch or PR supersedes an older test run …
+# A newer push to a PR supersedes an older test run. On main nothing is cancelled: workflow-level
+# cancellation stops every job in the run, including a deploy that has already started, and
+# the job-level group on `deploy` below cannot prevent that.
 concurrency:
   group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   bench:
@@ -39,7 +41,7 @@ jobs:
       contents: read
       pages: write
       id-token: write
-    # … but a deploy that has started is never cancelled half way (GitHub's advice for Pages)
+    # and two deploys never run at once (GitHub's advice for Pages)
     concurrency:
       group: pages
       cancel-in-progress: false
@@ -49,8 +51,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # publish the site, not the repository: the bench, the audit, docs and .github stay out
+      - name: Assemble the site
+        run: |
+          mkdir _site
+          cp -r index.html .nojekyll LICENSE app core vendor _site/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
