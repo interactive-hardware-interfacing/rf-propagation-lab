@@ -85,7 +85,10 @@ export default {
     this.availability = a;
 
     this.ts = Array.from({ length: 1400 }, (_, i) => i);
-    this.env = F.series(1400, { k: this.dist === 'rician' ? this.k : 0, seed: this.seed, rate: 0.055 });
+    // the record is drawn from the same channel the margin is computed for: the selected
+    // distribution and the selected number of branches. Shadowing varies far more slowly than
+    // multipath, so it decorrelates at a fifth of the rate.
+    this.env = F.series(1400, { ...this.opts(), seed: this.seed, rate: this.dist === 'shadow' ? 0.011 : 0.055 });
     this.below = this.env.reduce((n2, v) => n2 + (v < -this.need ? 1 : 0), 0) / this.env.length;
 
     this.as = Array.from(logspace(0.5, 5, 200)); // nines, 90 % to 99.999 %
@@ -115,13 +118,15 @@ export default {
 
   drawSeries(P) {
     const lo = Math.max(-45, Math.min(...this.env) - 2);
-    P.begin({ x: [0, this.ts.length - 1], y: [lo, 12], xLabel: 'time (arbitrary; the path decorrelates every few tens of samples)', yLabel: 'level about the mean (dB)', xTicks: [] });
+    const hi = Math.max(12, Math.max(...this.env) + 2);
+    const about = this.dist === 'shadow' ? 'the median' : this.branches === '1' ? 'the mean' : 'one branch’s mean';
+    P.begin({ x: [0, this.ts.length - 1], y: [lo, hi], xLabel: this.dist === 'shadow' ? 'position along a route (arbitrary units)' : 'time (arbitrary; the path decorrelates every few tens of samples)', yLabel: `level about ${about} (dB)`, xTicks: [] });
     P.area(this.ts, -this.need, lo, { fill: COLORS.red, alpha: 0.07 });
     P.hline(0, { color: COLORS.faint2 });
     P.hline(-this.need, { color: COLORS.red });
     P.line(this.ts, Array.from(this.env), { color: COLORS.blue, width: 1.3 });
     P.text(2, -this.need, ` the margin: ${this.need.toFixed(1)} dB below the mean`, { align: 'left', dy: -9, color: COLORS.red, bg: COLORS.labelBg });
-    P.text(2, 0, ' mean power', { align: 'left', dy: -9, color: COLORS.ink2, bg: COLORS.labelBg });
+    P.text(2, 0, this.dist === 'shadow' ? ' median' : ' mean power', { align: 'left', dy: -9, color: COLORS.ink2, bg: COLORS.labelBg });
   },
 
   drawRange(P) {
@@ -166,6 +171,9 @@ export default {
     if (this.dist === 'rician' && this.k === 0) out.push({ warn: 'Rician with K = 0 is Rayleigh exactly. Raise K to give the path a dominant ray.' });
     if (this.dist === 'rayleigh' && this.branches === '1' && this.nines >= 4) {
       out.push({ warn: `${this.need.toFixed(0)} dB of margin on one Rayleigh branch is not a design, it is a wish. Past about three nines, diversity is the only affordable way to buy reliability.` });
+    }
+    if (this.dist === 'shadow' && this.branches !== '1') {
+      out.push({ warn: 'Diversity against shadowing assumes the branches are shadowed independently, which takes sites tens to hundreds of metres apart. Two antennas on one mast share the same shadow, and buy almost nothing against it.' });
     }
     if (this.dist === 'shadow') {
       out.push({ warn: 'Shadowing is slow: it varies from place to place, not moment to moment. Its margin buys coverage over an area, where Rayleigh margin buys availability over time. A real budget pays for both.' });

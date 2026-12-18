@@ -63,6 +63,8 @@ const MUTATIONS = [
   ['core/fading.js', 'Rician envelope threshold uses /10 not /20', 'const r = 10 ** (-marginDb / 20);', 'const r = 10 ** (-marginDb / 10);'],
   ['core/fading.js', 'normal tail loses its sqrt(2)', 'Math.abs(z / Math.SQRT2)', 'Math.abs(z)'],
   ['core/fading.js', 'diversity multiplies instead of raising to the power', 'return one ** branches;', 'return one * branches;'],
+  ['core/fading.js', 'the fade record ignores the diversity branches', 'for (let b = 1; b < branches; b++) {', 'for (let b = 1; b < 1; b++) {'],
+  ['core/fading.js', 'the fade record draws Rayleigh for lognormal shadowing', "if (dist === 'shadow') {", "if (dist === 'never') {"],
   ['core/fading.js', 'fading envelope loses its line-of-sight component', 'const los = Math.sqrt(k / (k + 1))', 'const los = 0 * Math.sqrt(k / (k + 1))'],
 
   ['core/systems.js', 'a mode needs 3 dB less SNR than it does', "lora12: { name: 'LoRa chirp, SF12', snr: -20", "lora12: { name: 'LoRa chirp, SF12', snr: -23"],

@@ -44,7 +44,7 @@ export function i0e(x) {
   return (1 / Math.sqrt(ax)) * (0.39894228 + t * (0.01328592 + t * (0.00225319 + t * (-0.00157565 + t * (0.00916281 + t * (-0.02057706 + t * (0.02635537 + t * (-0.01647633 + t * 0.00392377))))))));
 }
 
-/** The upper tail of the standard normal, Q(z). Continued-fraction erfc, good to ~1e-7. */
+/** The upper tail of the standard normal, Q(z), through the Chebyshev-fitted erfc of Numerical Recipes: fractional error under 1.2e-7 everywhere. */
 export function normalQ(z) {
   const t = 1 / (1 + 0.5 * Math.abs(z / Math.SQRT2));
   const e = t * Math.exp(-((z / Math.SQRT2) ** 2) - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418
@@ -115,15 +115,38 @@ export function marginFor(availability, opts = {}) {
 }
 
 /**
- * A fading envelope against time, in dB about its own mean power. Two smoothed Gaussian
- * quadrature components plus a steady one, which is the definition of Rician; `rate` sets how
- * fast the path decorrelates. Seeded, so a share link draws the same fade.
+ * A fading record against time, in dB, for whichever distribution and diversity is selected, so
+ * the record and the margin drawn across it describe the same channel.
+ *
+ *   rayleigh / rician   two smoothed Gaussian quadrature components plus a steady one, which is
+ *                       the definition of Rician; dB about the mean power of one branch
+ *   shadow              a smoothed Gaussian in dB with standard deviation σ, about the median
+ *
+ * `rate` sets how fast the path decorrelates. With `branches` > 1 each branch is an independent
+ * record and the best one is kept at every instant: selection combining, the same assumption the
+ * outage curves make. Seeded, so a share link draws the same fade; branch 1 is the same record
+ * the single-branch case draws.
  */
-export function series(n, { k = 0, seed = 1, rate = 0.06 } = {}) {
+export function series(n, { k = 0, seed = 1, rate = 0.06, dist = 'rician', sigma = 8, branches = 1 } = {}) {
+  const out = branch(n, { k, seed, rate, dist, sigma });
+  for (let b = 1; b < branches; b++) {
+    const other = branch(n, { k, seed: seed + 104729 * b, rate, dist, sigma });
+    for (let t = 0; t < n; t++) if (other[t] > out[t]) out[t] = other[t];
+  }
+  return out;
+}
+
+function branch(n, { k, seed, rate, dist, sigma }) {
   const g = gaussian(mulberry32(seed * 2654435761 + 99));
   const a = Math.exp(-rate), norm = Math.sqrt(1 - a * a);
-  let i = g(), q = g();
   const out = new Float64Array(n);
+  if (dist === 'shadow') {
+    let x = g();
+    for (let t = 0; t < n; t++) { x = a * x + norm * g(); out[t] = sigma * x; }
+    return out;
+  }
+  if (dist === 'rayleigh') k = 0;
+  let i = g(), q = g();
   const los = Math.sqrt(k / (k + 1)), scat = Math.sqrt(1 / (2 * (k + 1)));
   for (let t = 0; t < n; t++) {
     i = a * i + norm * g();

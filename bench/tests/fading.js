@@ -122,6 +122,32 @@ export function fadingChecks(check, mark) {
     // white noise would sit at zero; the envelope is smoothed, so it should be well clear of it
     return num / den > 0.6;
   })(), true);
+  // The record has to describe the channel the margin was computed for, or the card shows a
+  // margin crossed ten times as often as the readout says. Each case: fraction of a long record
+  // below the margin for 99 %, against the 1 % the closed form promises. Records are
+  // correlated, so the tolerance is set by the effective number of independent samples.
+  const below = (rec, m) => rec.reduce((n, v) => n + (v < -m ? 1 : 0), 0) / rec.length;
+  for (const [label, opts, rate] of [
+    ['Rayleigh, one branch', { dist: 'rayleigh', branches: 1 }, 0.055],
+    ['Rayleigh, two branches', { dist: 'rayleigh', branches: 2 }, 0.055],
+    ['Rayleigh, three branches', { dist: 'rayleigh', branches: 3 }, 0.055],
+    ['Rician K = 4, two branches', { dist: 'rician', k: 4, branches: 2 }, 0.055],
+    ['lognormal σ = 8, one branch', { dist: 'shadow', sigma: 8, branches: 1 }, 0.011],
+    ['lognormal σ = 4, two branches', { dist: 'shadow', sigma: 4, branches: 2 }, 0.011],
+  ]) {
+    const rec = F.series(600000, { ...opts, seed: 21, rate });
+    check(`the record matches the margin: ${label}`, below(rec, F.marginFor(0.99, opts)), 0.01, 0.25);
+  }
+  check('one branch is the record the single-branch series always drew', F.series(300, { k: 0, seed: 9, branches: 1 })[123], F.series(300, { k: 0, seed: 9 })[123], 0);
+  check('selection keeps the best branch at every instant', (() => {
+    const one = F.series(2000, { k: 0, seed: 9 }), two = F.series(2000, { k: 0, seed: 9, branches: 2 });
+    return two.every((v, i) => v >= one[i]);
+  })(), true);
+  check('shadowing has the σ it was given, in dB', (() => {
+    const r = F.series(400000, { dist: 'shadow', sigma: 6, seed: 2, rate: 0.011 });
+    const m = r.reduce((a, v) => a + v, 0) / r.length;
+    return Math.sqrt(r.reduce((a, v) => a + (v - m) ** 2, 0) / r.length);
+  })(), 6, 0.05);
   check('a strong dominant ray makes the fading shallow', (() => {
     const deep = Array.from(F.series(20000, { k: 0, seed: 7 }));
     const mild = Array.from(F.series(20000, { k: 20, seed: 7 }));
