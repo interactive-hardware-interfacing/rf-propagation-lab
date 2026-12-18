@@ -20,7 +20,7 @@ export function groundChecks(check, mark) {
   // against the textbook dish form G = (πD/λ)²η, which is the same physics by a different route
   check('a 1.2 m dish at 2.4 GHz matches the (πD/λ)²η form', gainFromAperture(Math.PI * 0.6 ** 2, 2.4e9, 0.55),
     10 * Math.log10((Math.PI * 1.2 / (C / 2.4e9)) ** 2 * 0.55), 1e-9);
-  check('…and that is about 27 dBi, as the data sheets say', gainFromAperture(Math.PI * 0.6 ** 2, 2.4e9, 0.55), 27, 0.02);
+  check('…and that is about 27 dBi, as the data sheets say', gainFromAperture(Math.PI * 0.6 ** 2, 2.4e9, 0.55), 27, { abs: 0.5 });
   check('a dish gains 6 dB every time the frequency doubles', gainFromAperture(1, 2e9, 0.55) - gainFromAperture(1, 1e9, 0.55), 6.0206, 1e-4);
   // the three slopes the middle card is built on, each one checked as a difference over a decade
   const slope = (gt, gr) => (d, f) => -fspl(d, f) + gt(f) + gr(f);
@@ -84,7 +84,7 @@ export function groundChecks(check, mark) {
     }
   }
   check('at grazing incidence the ground is a mirror', Math.hypot(...G.reflection(0.0005, 900e6, 'average', 'h')), 1, 2e-3);
-  check('…and turns the wave upside down', (Math.atan2(...G.reflection(0.0005, 900e6, 'average', 'h').reverse()) * 180) / Math.PI, 180, 0.1);
+  check('…and turns the wave upside down', (Math.atan2(...G.reflection(0.0005, 900e6, 'average', 'h').reverse()) * 180) / Math.PI, 180, { abs: 0.1 });
   check('that holds whatever the surface is made of', Math.hypot(...G.reflection(0.0005, 900e6, 'dry', 'v')), 1, 5e-3);
   // the conductivity term enters as -j*60*lambda*sigma, so it dominates at long wavelengths and
   // fades at short ones. Sea water should therefore lose reflectivity as the frequency rises,
@@ -99,7 +99,7 @@ export function groundChecks(check, mark) {
   check('vertical polarisation nearly stops reflecting at the pseudo-Brewster angle', vmin.m < 0.15, true);
   // the pseudo-Brewster angle sits near arctan(1/√ε_r) measured from the surface, which for
   // ε_r = 15 is 14.5°. Derived, not read off the lab.
-  check('…near arctan(1/√ε_r) from the surface', (vmin.at * 180) / Math.PI, (Math.atan(1 / Math.sqrt(15)) * 180) / Math.PI, 0.25);
+  check('…near arctan(1/√ε_r) from the surface', (vmin.at * 180) / Math.PI, (Math.atan(1 / Math.sqrt(15)) * 180) / Math.PI, { abs: 0.25 });
   check('horizontal polarisation has no such angle', (() => { let m = Infinity; for (let t = 0.01; t < 1.5; t += 0.005) m = Math.min(m, Math.hypot(...G.reflection(t, 900e6, 'average', 'h'))); return m > 0.5; })(), true);
 
   mark('ground: two rays');
@@ -158,7 +158,7 @@ export function groundChecks(check, mark) {
     const wrong = -10 * Math.log10(((lam / (4 * Math.PI)) * Math.hypot(re, im)) ** 2);
     return Math.abs(right - ref) < 1e-9 && Math.abs(right - wrong) > 3;
   })(), true);
-  check('far out it becomes (hₜ hᵣ / d²)² exactly', G.twoRay({ d: 1e5, f: 900e6, ht: 30, hr: 2, surface: 'pec' }).loss, G.twoRayAsymptote(1e5, 30, 2), 0.01);
+  check('far out it becomes (hₜ hᵣ / d²)² exactly', G.twoRay({ d: 1e5, f: 900e6, ht: 30, hr: 2, surface: 'pec' }).loss, G.twoRayAsymptote(1e5, 30, 2), { abs: 0.01 });
   check('…which is 40 dB per decade, not 20', G.twoRayAsymptote(1e5, 30, 2) - G.twoRayAsymptote(1e4, 30, 2), 40, 1e-9);
   check('…and has no frequency in it at all', (() => {
     const at = (f) => G.twoRay({ d: 1e5, f, ht: 30, hr: 2, surface: 'pec' }).loss;
@@ -237,7 +237,7 @@ export function groundChecks(check, mark) {
     const f = 1e6, lam = C / f, allowed = 115;
     check('at 1 MHz the 40 dB/decade slope starts at λ/2π, not at the breakpoint',
       G.dualSlopeReach(allowed, f, 30, 2), (lam / (2 * Math.PI)) * 10 ** ((allowed - 20 * Math.log10(2)) / 40), 1e-9);
-    check('…which is about 25 km for AM broadcast’s budget, not the 3 km a −30 dB anchor gave', G.dualSlopeReach(allowed, f, 30, 2) / 1e3, 25, 0.04);
+    check('…which is about 25 km for AM broadcast’s budget, not the 3 km a −30 dB anchor gave', G.dualSlopeReach(allowed, f, 30, 2) / 1e3, 25, { abs: 1 });
   }
   check('above the breakpoint, 10 dB more budget is a decade-quarter more reach', G.dualSlopeReach(150, 900e6, 30, 2) / G.dualSlopeReach(140, 900e6, 30, 2), 10 ** 0.25, 1e-9);
   check('inside it, the dual slope is free space', G.dualSlopeReach(60, 900e6, 30, 2), (C / 900e6) / (4 * Math.PI) * 10 ** (60 / 20), 1e-9);
@@ -259,8 +259,8 @@ export function groundChecks(check, mark) {
   check('a fit with no shadowing recovers the exponent exactly', G.fitExponent(ds, G.samples(ds, 900e6, 3.4, 0, 1), 900e6).n, 3.4, 1e-9);
   check('…and reports no spread', G.fitExponent(ds, G.samples(ds, 900e6, 3.4, 0, 1), 900e6).sigma, 0, 1e-9);
   const noisy = G.fitExponent(ds, G.samples(ds, 900e6, 3.2, 8, 4), 900e6);
-  check('a fit through 8 dB of scatter still finds the exponent', noisy.n, 3.2, 0.25);
-  check('…and recovers the spread it was given', noisy.sigma, 8, 1.5);
+  check('a fit through 8 dB of scatter still finds the exponent', noisy.n, 3.2, { abs: 0.25 });
+  check('…and recovers the spread it was given', noisy.sigma, 8, { abs: 1.5 });
   check('the scatter is the same every time for a seed', G.samples([100, 200], 900e6, 3, 8, 5)[1], G.samples([100, 200], 900e6, 3, 8, 5)[1], 0);
   check('a different seed is different scatter', G.samples([100, 200], 900e6, 3, 8, 5)[1] !== G.samples([100, 200], 900e6, 3, 8, 6)[1], true);
 }

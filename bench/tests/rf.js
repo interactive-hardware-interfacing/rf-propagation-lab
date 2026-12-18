@@ -55,7 +55,9 @@ export function noiseChecks(check, mark) {
     check('the LoRa SF12 preset still uses 125 kHz', m.bw, 125e3, 0);
     // SX127x family data sheet: SF12 / 125 kHz sensitivity is quoted at about -137 dBm
     const lora = N.sensitivity(N.thermalNoise(m.bw, sys.nf), m.snr);
-    check('…and the table reproduces its data-sheet sensitivity of −137 dBm', lora, -137, 0.01);
+    // ±0.5 dB: the data sheet quotes a whole number of dB. (This used to read `0.01`, which looks
+    // like a hundredth of a dB but is a relative tolerance in harness.js: ±1.37 dB.)
+    check('…and the table reproduces its data-sheet sensitivity of −137 dBm', lora, -137, { abs: 0.5 });
   }
   {
     const m = MODES.ofdmlow, sys = byId('wifi');
@@ -153,7 +155,7 @@ export function noiseChecks(check, mark) {
     check(`${L} dB of feedline: both reference planes give the same SNR`, eff + L, atAntenna, 1e-12);
   }
   // a city at 1 MHz is 77 dB above kT0B, so it takes about 100 dB of cable to bury it
-  check('enough feedline leaves the receiver’s own figure in charge', N.noiseFloor(1e6, 1e4, 6, 'city', 100).total, 6, 0.01);
+  check('enough feedline leaves the receiver’s own figure in charge', N.noiseFloor(1e6, 1e4, 6, 'city', 100).total, 6, { abs: 0.01 });
   check('…and the approach to it is monotonic', (() => {
     let prev = Infinity;
     for (let L = 0; L <= 100; L += 2) { const v = N.noiseFloor(1e6, 1e4, 6, 'city', L).total; if (v > prev) return false; prev = v; }
@@ -230,7 +232,7 @@ export function noiseChecks(check, mark) {
     const uhf = N.noiseFloor(915e6, 125e3, 6, 'residential');
     check('at 915 MHz the receiver sets the floor', uhf.externalDominates, false);
     const uhfBetter = N.noiseFloor(915e6, 125e3, 1, 'residential');
-    check('and 5 dB of noise figure is worth nearly all of it', uhf.dBm - uhfBetter.dBm, 4.9, 0.3);
+    check('and 5 dB of noise figure is worth nearly all of it', uhf.dBm - uhfBetter.dBm, 4.9, { abs: 0.3 });
   }
 }
 
@@ -281,7 +283,8 @@ export function budgetChecks(check, mark) {
   {
     const lo = byId('lora'), wi = byId('wifi');
     const mk = (s) => ({ power: s.power, lineTx: s.lineTx, gTx: s.gTx, gRx: s.gRx, lineRx: s.lineRx, misc: 0, f: s.f, d: s.d, bw: MODES[s.mode].bw, nf: s.nf, snr: MODES[s.mode].snr, env: 'rural', margin: 0 });
-    check('LoRa and Wi-Fi transmit within 6 dB of each other', Math.abs(lo.power - wi.power), 6, 1);
+    // was check(…, 6, 1): a relative tolerance of 1 on 6, which passes anything from 0 to 12 dB
+    check('LoRa and Wi-Fi transmit within 6 dB of each other', Math.abs(lo.power - wi.power) <= 6, true);
     check('but LoRa reaches far further in free space', LB.maxRange(mk(lo)) / LB.maxRange(mk(wi)) > 50, true);
   }
 }

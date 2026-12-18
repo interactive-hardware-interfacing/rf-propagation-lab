@@ -29,12 +29,12 @@ function exactKnifeEdge(v) {
 
 export function terrainChecks(check, mark) {
   mark('terrain: the effective Earth');
-  check('the horizon is 4.12√h km at k = 4/3', T.horizonDistance(100) / 1000, 4.12 * Math.sqrt(100), 0.02);
-  check('…at any height', T.horizonDistance(9) / 1000, 4.12 * 3, 0.02);
+  check('the horizon is 4.12√h km at k = 4/3', T.horizonDistance(100) / 1000, 4.12 * Math.sqrt(100), { abs: 0.02 });
+  check('…at any height', T.horizonDistance(9) / 1000, 4.12 * 3, { abs: 0.02 });
   check('a true sphere brings the horizon in by √(4/3)', T.horizonDistance(50, 4 / 3) / T.horizonDistance(50, 1), Math.sqrt(4 / 3), 1e-12);
   check('ducting pushes it out', T.horizonDistance(50, 2) > T.horizonDistance(50, 4 / 3), true);
   check('an antenna on the ground sees nothing', T.horizonDistance(0), 0, 0);
-  check('the bulge at mid-path of a 50 km link is 36.8 m', T.bulge(25e3, 25e3), 36.79, 0.05);
+  check('the bulge at mid-path of a 50 km link is 36.8 m', T.bulge(25e3, 25e3), 36.79, { abs: 0.05 });
   check('the bulge is zero at both ends', T.bulge(0, 50e3) + T.bulge(50e3, 0), 0, 0);
   check('the bulge is symmetric', T.bulge(10e3, 40e3), T.bulge(40e3, 10e3), 1e-12);
   check('the bulge is largest in the middle', T.bulge(25e3, 25e3) > T.bulge(10e3, 40e3), true);
@@ -43,7 +43,7 @@ export function terrainChecks(check, mark) {
 
   mark('terrain: Fresnel zones');
   const lambda = LIGHT / 2e9;
-  check('F₁ at mid-path of a 50 km link at 2 GHz is 43.3 m', T.fresnelRadius(25e3, 25e3, lambda), 43.29, 0.05);
+  check('F₁ at mid-path of a 50 km link at 2 GHz is 43.3 m', T.fresnelRadius(25e3, 25e3, lambda), 43.29, { abs: 0.05 });
   check('F₁ is widest in the middle', T.fresnelRadius(25e3, 25e3, lambda) > T.fresnelRadius(5e3, 45e3, lambda), true);
   check('F₁ closes to nothing at the antenna', T.fresnelRadius(0, 50e3, lambda), 0, 1e-12);
   check('F₁ goes as √λ: four times the wavelength is twice the radius', T.fresnelRadius(25e3, 25e3, 4 * lambda) / T.fresnelRadius(25e3, 25e3, lambda), 2, 1e-12);
@@ -52,7 +52,7 @@ export function terrainChecks(check, mark) {
   check('v is negative when the edge is below the ray', T.fresnelParameter(-20, 25e3, 25e3, lambda) < 0, true);
 
   mark('terrain: knife-edge diffraction');
-  check('grazing the ray already costs 6 dB', T.knifeEdgeLoss(0), 6.02, 0.02);
+  check('grazing the ray already costs 6 dB', T.knifeEdgeLoss(0), 6.02, { abs: 0.02 });
   check('the fit meets zero continuously at v = −0.78', T.knifeEdgeLoss(-0.78), 0, 1e-6);
   check('well below the ray there is no diffraction loss', T.knifeEdgeLoss(-3), 0, 0);
   check('loss never falls as the edge rises', (() => {
@@ -66,7 +66,7 @@ export function terrainChecks(check, mark) {
     worst = Math.max(worst, Math.abs(exactKnifeEdge(v) - T.knifeEdgeLoss(v)));
   }
   check('the P.526 fit matches the Fresnel integrals to a tenth of a dB', worst < 0.15, true);
-  check('…at v = 1, where the table says 14 dB', exactKnifeEdge(1), 13.86, 0.02);
+  check('…at v = 1, where the table says 14 dB', exactKnifeEdge(1), 13.86, { abs: 0.02 });
 
   mark('terrain: generated ground');
   for (const [id] of T.PRESETS) {
@@ -91,7 +91,7 @@ export function terrainChecks(check, mark) {
   check('0.6 F₁ of clearance costs exactly nothing', T.knifeEdgeLoss(-Math.SQRT2 * 0.6), 0, 0);
   check('0.5 F₁ of clearance does not', T.knifeEdgeLoss(-Math.SQRT2 * 0.5) > 0, true);
   check('a genuinely clear path costs nothing', T.analyze({ ...base, hTx: 300, hRx: 300, flat: true }).loss, 0, 0);
-  check('the surfaces differ by exactly the bulge at mid-path', curved.surface[200] - flat.surface[200], T.bulge(25e3, 25e3), 0.2);
+  check('the surfaces differ by exactly the bulge at mid-path', curved.surface[200] - flat.surface[200], T.bulge((50e3 * 200) / 399, 50e3 - (50e3 * 200) / 399), 1e-9);
   check('the curved Earth obstructs the same path', curved.loss > 6, true);
   check('the ray is straight between the two antennas', curved.ray[200], (curved.yTx + curved.yRx) / 2, 1e-9);
   check('clearance is the ray less the surface', curved.clear[137], curved.ray[137] - curved.surface[137], 1e-12);

@@ -42,14 +42,16 @@ export function fadingChecks(check, mark) {
     }
     return worst < 1e-6;
   })(), true);
-  check('Q(0) = ½', F.normalQ(0), 0.5, 1e-7); // the erfc fit is good to about 1e-7, no better
-  // the erfc fit's fractional error is about 1.2e-7, which shows up as a growing *relative*
-  // error further out the tail: ~1e-7 at 2.5 %, ~4e-7 at 1 %, ~1e-6 at 0.1 %. Far better than
-  // this lab needs, but worth pinning at the value it actually has rather than one it does not.
-  check('Q(1.959964) = 2.5 %', F.normalQ(1.959964), 0.025, 2e-7);
-  check('Q(2.326348) = 1 %', F.normalQ(2.326348), 0.01, 5e-7);
-  check('Q(3.090232) = 0.1 %', F.normalQ(3.090232), 0.001, 2e-6);
-  check('Q(4) is 3.167e-5', F.normalQ(4), 3.167124e-5, 2e-6);
+  // Against exact values (scipy.stats.norm.sf / isf), as relative tolerances at the fit's stated
+  // accuracy, 1.2e-7 fractional. These used to compare Q at rounded quantiles (1.959964 for 2.5 %)
+  // with tolerances of 2e-7 to 2e-6 absolute, explained as the fit's error growing in the tail;
+  // the fit is good to 1e-7 relative everywhere, and at Q(4) the old tolerance was a 6 % band.
+  check('Q(0) = ½', F.normalQ(0), 0.5, 2e-7);
+  check('Q(1.959964) = 2.5 %', F.normalQ(1.959963984540054), 0.025, 2e-7);
+  check('Q(2.326348) = 1 %', F.normalQ(2.3263478740408408), 0.01, 2e-7);
+  check('Q(3.090232) = 0.1 %', F.normalQ(3.090232306167813), 0.001, 2e-7);
+  check('Q(4) = 3.167e-5', F.normalQ(4), 3.167124183311986e-5, 2e-7);
+  check('Q(7) = 1.280e-12, the deepest outage the tab can show', F.normalQ(7), 1.279812543885835e-12, 2e-7);
   check('the inverse round-trips', F.normalQ(F.normalQinv(0.013)), 0.013, 1e-12);
   check('…and gives the textbook 1 % quantile', F.normalQinv(0.01), 2.326348, 1e-5);
 
@@ -61,9 +63,9 @@ export function fadingChecks(check, mark) {
   check('the deep-fade approximation 10^(−D/10) is good past 10 dB', Math.abs(F.rayleighOutage(20) - 0.01) / 0.01 < 0.01, true);
   check('the margin inverse round-trips', F.rayleighOutage(F.rayleighMargin(0.993)), 1 - 0.993, 1e-12);
   // the rule of thumb the whole tab exists to justify
-  check('99 % costs 20 dB', F.rayleighMargin(0.99), 19.98, 0.02);
-  check('99.9 % costs 30 dB', F.rayleighMargin(0.999), 30.0, 0.02);
-  check('every further nine costs another 10 dB', F.rayleighMargin(0.9999) - F.rayleighMargin(0.999), 10, 0.03);
+  check('99 % costs 20 dB', F.rayleighMargin(0.99), 19.98, { abs: 0.02 });
+  check('99.9 % costs 30 dB', F.rayleighMargin(0.999), 30.0, { abs: 0.02 });
+  check('every further nine costs another 10 dB', F.rayleighMargin(0.9999) - F.rayleighMargin(0.999), 10, { abs: 0.03 });
 
   mark('fading: Rician');
   // the integration must reproduce the closed form when the dominant ray is removed
@@ -147,7 +149,7 @@ export function fadingChecks(check, mark) {
     const r = F.series(400000, { dist: 'shadow', sigma: 6, seed: 2, rate: 0.011 });
     const m = r.reduce((a, v) => a + v, 0) / r.length;
     return Math.sqrt(r.reduce((a, v) => a + (v - m) ** 2, 0) / r.length);
-  })(), 6, 0.05);
+  })(), 6, { abs: 0.1 });
   check('a strong dominant ray makes the fading shallow', (() => {
     const deep = Array.from(F.series(20000, { k: 0, seed: 7 }));
     const mild = Array.from(F.series(20000, { k: 20, seed: 7 }));
