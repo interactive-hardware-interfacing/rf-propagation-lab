@@ -157,11 +157,16 @@ export default {
     ], { corner: 'br' });
   },
 
+  /** A perfect conductor with vertical polarisation reflects with Γ = +1: the rays add, not cancel. */
+  get inPhaseMirror() { return this.surface === 'pec' && this.pol === 'v'; },
+
   modelError() {
     return {
       label: 'Simple-model error',
       value: `${(this.here.loss - this.fsHere).toFixed(1)} dB`,
-      note: 'What the ground reflection does to the free-space answer at this exact geometry. Inside the breakpoint it swings either way; outside it only ever costs.',
+      note: this.inPhaseMirror
+        ? 'What the ground reflection does to the free-space answer at this exact geometry. With Γ = +1 the two rays add, so past the breakpoint the ground is a 6 dB gain, not a cost.'
+        : 'What the ground reflection does to the free-space answer at this exact geometry. Inside the breakpoint it swings either way; outside it only ever costs.',
     };
   },
 
@@ -172,8 +177,8 @@ export default {
       // toggle would change the plots and leave every reported figure alone.
       { label: 'Path loss', value: `${this.loss.toFixed(1)} dB`, note: `the L_path the Budget tab asks for, under the ${this.model === 's' ? 'free-space' : 'two-ray'} model` },
       { label: 'Free-space loss', value: `${this.fsHere.toFixed(1)} dB` },
-      { label: 'Two-ray loss', value: `${h.loss.toFixed(1)} dB`, note: p.d > this.dBreak ? 'past the breakpoint: falling at 40 dB a decade' : 'inside the breakpoint: in the interference lobes' },
-      { label: '40 dB/decade asymptote', value: `${G.twoRayAsymptote(p.d, p.ht, p.hr).toFixed(1)} dB`, note: '(d²/hₜ hᵣ)² — note that there is no frequency in it' },
+      { label: 'Two-ray loss', value: `${h.loss.toFixed(1)} dB`, note: p.d <= this.dBreak ? 'inside the breakpoint: in the interference lobes' : this.inPhaseMirror ? 'past the breakpoint, but with Γ = +1 the rays add: 6 dB under free space, still 20 dB a decade' : 'past the breakpoint: falling at 40 dB a decade' },
+      { label: '40 dB/decade asymptote', value: `${G.twoRayAsymptote(p.d, p.ht, p.hr).toFixed(1)} dB`, note: this.inPhaseMirror ? 'not reached here: it assumes Γ = −1, and this surface reflects vertical polarisation with Γ = +1' : '(d²/hₜ hᵣ)² — note that there is no frequency in it' },
       { label: 'Breakpoint', value: km(this.dBreak), note: '4 hₜ hᵣ / λ: where the last lobe ends and the slope changes' },
       { label: 'Path difference', value: `${h.delta.toFixed(2)} m`, note: `${h.deltaWaves.toFixed(2)} wavelengths between the direct and bounced rays` },
       { label: 'Grazing angle', value: `${((h.theta * 180) / Math.PI).toFixed(2)}°` },
@@ -196,8 +201,10 @@ export default {
     if (this.pol === 'v' && h.gamma < 0.3) {
       out.push({ warn: `The reflection has nearly vanished (|Γ| = ${h.gamma.toFixed(3)}). Vertical polarisation has a pseudo-Brewster angle where the ground stops being a mirror — the lobes go away, and two-ray collapses towards free space.` });
     }
-    if (this.surface === 'pec') {
-      out.push({ warn: 'A perfect mirror is the textbook two-ray model. It is a good approximation at grazing incidence and a poor one close in, which is exactly where the lobes are.' });
+    if (this.inPhaseMirror) {
+      out.push({ warn: 'A perfect conductor reflects vertical polarisation with Γ = +1 at every angle, so the two rays add instead of cancelling and there is no 40 dB/decade regime at all. Real ground of any finite permittivity still tends to Γ = −1 at grazing — which is why this case is not the textbook one. Switch to horizontal for the textbook model.' });
+    } else if (this.surface === 'pec') {
+      out.push({ warn: 'A perfect mirror with horizontal polarisation is the textbook two-ray model, Γ = −1. It is a good approximation at grazing incidence and a poor one close in, which is exactly where the lobes are.' });
     }
     return out;
   },

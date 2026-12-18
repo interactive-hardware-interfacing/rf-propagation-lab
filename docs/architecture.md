@@ -127,7 +127,9 @@ erase the lobes completely.
 are, so the lab evaluates the Fresnel coefficients from the surface's complex permittivity. It
 costs about twenty lines and buys the pseudo-Brewster angle, which is a real effect students can
 see and the simplification hides entirely. 'A perfect mirror' is still offered as a surface, so
-the textbook version is one click away and visibly different.
+the textbook version (horizontal polarisation, Γ = −1) is one click away and visibly different. With
+vertical polarisation a perfect conductor reflects with Γ = +1, the rays add, and there is no 40 dB/decade
+regime; the tab says so rather than drawing the textbook asymptote as if it applied.
 
 **Curvature is drawn, not computed into the ray.** `core/terrain.js` adds the Earth's bulge
 d₁d₂/2kR to the terrain and leaves the ray straight, which is what path-profile paper has always
