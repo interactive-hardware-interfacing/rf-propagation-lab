@@ -9,7 +9,6 @@ index.html ─ app/main.js ─ Shell (app/shell.js) ─┬─ tab modules (app/t
                                                  ├─ plot cards: one canvas + Plot (app/plot.js) each, or an HTML card
                                                  ├─ readouts, listen buttons, try-this list
                                                  ├─ URL state (app/state.js)
-                                                 ├─ schematics (app/schematic.js), drawn into HTML cards
                                                  └─ audio playback (app/audio.js)
                                                       └─ clips from core/audio.js
 ```
@@ -60,11 +59,11 @@ the palette (`PALETTES.light` / `PALETTES.dark`). Don't hard-code colours in a t
 the current settings; the shell only rebuilds the buttons when the labels change.
 
 HTML cards are redrawn on every update too. Build the DOM once and rebuild only when what it
-shows changes: every tab's schematic card stores the topology it last drew in a `data-` attribute
-and returns early if it is the same (see `drawSignal` in `tabs/budget.js`, which rebuilds its
+shows changes: store what the card last drew in a `data-` attribute and return early if it is
+the same (see `drawSignal` in `tabs/budget.js`, which rebuilds its
 canvases only when the mode changes and redraws into them on every update).
 
-**Modes.** A tab with modes (Regulators: Zener / linear / buck) hides the controls that do not
+**Modes.** A tab with modes (none in this lab yet; the convention is shared with the sibling labs) hides the controls that do not
 apply by setting `hidden` on them, and hides cards with `cardVisible(id)`. The smoke test sweeps
 each mode's controls separately (it treats the first segmented control as the mode switch).
 
@@ -204,7 +203,7 @@ looking for. `nearField` and `farField` live in `core/pathloss.js`, `referenceDi
 The bench, the audit and the mutation harness answer different questions, and the weakest of the
 three is the one that looks most like a test suite.
 
-1. **`npm test`** — fast, runs on every change, 699 checks. It is the only layer that runs in CI,
+1. **`npm test`** — fast, runs on every change, several hundred checks. It is the only layer that runs in CI,
    and the only one that can be written by reading the lab's own output, which is precisely its
    weakness. Every numeric expectation in it should be a closed form worked out in the test, a
    published figure with its source named, a round-trip or invariant, or a cross-check between

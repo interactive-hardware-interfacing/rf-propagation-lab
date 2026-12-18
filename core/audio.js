@@ -26,7 +26,7 @@ export function modeClip(mode, fs, { seconds = 2.0, fc = 440, fm = 4 } = {}) {
     const t = i / fs, msg = Math.sin(TWO_PI * fm * t);
     switch (mode) {
       case 'am': out[i] = (1 + 0.8 * msg) * Math.sin(TWO_PI * fc * t); break;
-      case 'fm': out[i] = Math.sin(TWO_PI * fc * t + 6 * Math.sin(TWO_PI * fm * t)); break;
+      case 'fm': case 'nbfm': out[i] = Math.sin(TWO_PI * fc * t + 6 * Math.sin(TWO_PI * fm * t)); break;
       // a harmonic series is what a voice is; shift it and the harmonics stop being multiples,
       // which is exactly what mistuning an SSB receiver does to the sound
       case 'ssb': out[i] = harmonics(t, 0); break;

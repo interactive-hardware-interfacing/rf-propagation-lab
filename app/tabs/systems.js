@@ -39,7 +39,7 @@ export default {
     { id: 'trade', title: 'Why each one hears what it hears', span: 2, aspect: 3.0 },
   ],
   tryThis: [
-    'LoRa and Wi-Fi transmit within 6 dB of the same power. Compare their reach, then compare their bandwidths, and say which of those two facts explains the other.',
+    'LoRa and Wi-Fi transmit within 6 dB of each other. Compare their reach, then compare their bandwidths, and say which of those two facts explains the other.',
     'AM broadcast runs 50 kW into an antenna with no gain, to a receiver with −20 dBi. It still reaches furthest of anything here. Which terms are paying for that?',
     'Switch the model from free space to a clutter exponent of 3.5. Which systems lose the most reach, and why is it not the ones with the smallest budgets?',
     'Put the fade margin up to 20 dB. Every reach shrinks — but not by the same factor. What decides how much a system loses?',
@@ -111,7 +111,11 @@ export default {
       el('table', { class: 'sys-table' },
         el('thead', {}, el('tr', {}, ...head.map((h, i) => el('th', { text: h, class: i ? 'num' : '' })))),
         el('tbody', {}, ...body.map((cells) => el('tr', {}, ...cells.map((v, i) => el('td', { text: v, class: i ? 'num' : '' }))))))),
-    el('p', { class: 'hint', text: `Powers and limits are teaching presets for ${SYSTEMS[0].region.toUpperCase()}, checked ${SYSTEMS[0].checked}; each row carries its own source in the About page. Sensitivity is computed from bandwidth, noise figure and the SNR the mode needs — no data-sheet figure is stored anywhere in this lab.` }));
+    el('p', { class: 'hint', text: 'Powers and limits are teaching presets, not the regulations. Sensitivity is computed from bandwidth, noise figure and the SNR the mode needs — no data-sheet figure is stored anywhere in this lab.' }),
+    // each preset names its region, the year it was checked and its source; the text used to
+    // say these were on the About page, where they never were
+    el('details', { class: 'sys-sources' }, el('summary', { text: 'Where each row’s numbers come from' }),
+      el('ul', {}, ...this.rows.map((r) => el('li', { text: `${r.s.name}: ${r.s.source} (${r.s.region.toUpperCase()}, checked ${r.s.checked})` })))));
   },
 
   drawReach(P) {

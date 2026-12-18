@@ -25,7 +25,7 @@ export function traces(mode, { n = 1400, cycles = 2, fc = 24, beta = 4 } = {}) {
     car[i] = Math.cos(TWO_PI * fc * x);
     switch (mode) {
       case 'am': msg[i] = m(x); air[i] = (1 + 0.7 * msg[i]) * car[i] / 1.7; break;
-      case 'fm': msg[i] = m(x); air[i] = Math.cos(TWO_PI * fc * x - (beta / TWO_PI) * Math.cos(TWO_PI * x) * TWO_PI); break;
+      case 'fm': case 'nbfm': msg[i] = m(x); air[i] = Math.cos(TWO_PI * fc * x - (beta / TWO_PI) * Math.cos(TWO_PI * x) * TWO_PI); break;
       case 'ssb': msg[i] = m(x); air[i] = Math.cos(TWO_PI * (fc + 2) * x); break;
       case 'cw': { const on = (x % 1) < 0.55 ? 1 : 0; msg[i] = on; air[i] = on * car[i]; break; }
       case 'fsk': { const bit = Math.floor(x * 4) % 2; msg[i] = bit ? 1 : -1; air[i] = Math.cos(TWO_PI * (fc + (bit ? 4 : -4)) * x); break; }
@@ -68,6 +68,7 @@ function subcarriers(mode) {
 export const WHY = {
   am: 'The carrier carries no information and most of the power. Simple to detect, wasteful to send.',
   fm: 'Constant amplitude, so the transmitter can run flat out. Pays for it in bandwidth.',
+  nbfm: 'The same constant-amplitude trick at a twelfth of broadcast FM’s width: enough for voice, not for music.',
   ssb: 'No carrier, one sideband: all the power in the information, in a third of AM’s bandwidth.',
   cw: 'The narrowest mode here, and the reason a 5 W transmitter can cross an ocean.',
   fsk: 'Two tones. Robust, easy to build, and undemanding of the transmitter.',

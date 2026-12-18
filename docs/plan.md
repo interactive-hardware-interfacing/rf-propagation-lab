@@ -457,7 +457,7 @@ core/eme.js          both ephemerides, radar equation, Doppler, libration
 core/waveforms.js    the Signal card's traces
 core/audio.js        clips for the Listening table
 core/fitting.js      least squares for the Measured tab
-core/systems.js      the dated, region-aware preset table
+core/systems.js      the dated, region-tagged preset table
 ```
 
 Shell addition: **the simple/full control and its error readout**, once, reused by four tabs.

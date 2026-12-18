@@ -40,7 +40,7 @@ export default {
     'Add a dB of feedline loss at the transmitter: the margin drops by exactly a dB, on every preset. Now add it at the receiver instead. On AM broadcast it costs nothing at all, on Wi-Fi it costs the full dB. What is different about those two links?',
     'A LoRa node has 14 dBm and needs −20 dB SNR in 125 kHz. What is the most path loss it can stand? Compare with Wi-Fi.',
     'Switch LoRa from SF12 to SF7. The power did not change — what did, and how much range did it cost?',
-    'Set the Wi-Fi preset, then change only the bandwidth to 125 kHz. How much sensitivity did that buy, and what did you give up?',
+    'Set the Wi-Fi preset, then change only the mode from BPSK 1/2 to 64-QAM 5/6. The bandwidth is the same 20 MHz: how much sensitivity did the faster rate cost, and how much range?',
     'Find a preset where the margin is negative. What is the cheapest single change that closes the link?',
   ],
 
@@ -211,7 +211,7 @@ export default {
     if (m === 'ssb') out.push({ label: 'The same, tuned 70 Hz off', make: () => modeClip('ssb-off', sampleRate()) });
     return out;
   },
-  listenNote: 'Moved into the audio band: an 880 Hz carrier with a 4 Hz message, so AM is a tremolo and FM a vibrato at a speed the ear can follow.',
+  listenNote: 'Moved into the audio band: a 440 Hz carrier with a 4 Hz message, so AM is a tremolo and FM a vibrato at a speed the ear can follow.',
 
   readouts() {
     const b = this.b, p = this.p(), m = MODES[this.mode], out = [];

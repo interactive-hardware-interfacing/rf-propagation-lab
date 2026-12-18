@@ -69,7 +69,7 @@ Open `index.html` through any static server (ES modules do not load from `file:/
 
 ```
 npm run serve          # python3 -m http.server 8000, then open http://localhost:8000
-npm test               # node bench/run.js: ~250 checks, under a second
+npm test               # node bench/run.js: several hundred checks, a few seconds
 npm run smoke          # headless Chromium through every tab and control (needs playwright)
 ```
 
@@ -100,7 +100,7 @@ thing in a core module — a dropped term, a flipped sign, a constant off by a b
 bench. A mutation the bench fails on is *killed*: something was really pinning that behaviour.
 A mutation that survives is a hole, and the report names it.
 
-35 mutations, all killed, and the report distinguishes a weaker outcome: a mutation caught only
+Every mutation is killed, and the report distinguishes a weaker outcome: a mutation caught only
 by the frozen golden file, where no check understands the physics and re-freezing golden for an
 unrelated reason would let it through. There are currently none of those.
 
@@ -117,7 +117,7 @@ against the P.526 knife-edge fit, `scipy.stats.rice` against the integrated Rici
 `scipy.stats.norm` against the fitted erfc — and link budgets are rebuilt from noise temperatures
 rather than noise figures, which is the independent route to the same answer.
 
-It currently covers 241 checks across free space, noise, Friis' cascade, the link budget, the
+It covers free space, noise, Friis' cascade, the link budget, the
 path profile, knife-edge diffraction, two-ray interference, Fresnel reflection coefficients,
 clutter fitting and all four fading distributions. It needs Python with NumPy and SciPy, so it
 is not part of `npm test`; run it when the physics changes.
@@ -143,12 +143,16 @@ app/
 core/                   the numerics, no DOM: everything runs under node in the bench
   num.js                log/linear spacing, stats, dB helpers, adding powers properly
   pathloss.js           free-space loss, aperture, gain from a fixed dish
-  noise.js              kTB, noise figure, external-noise curves, sensitivity, sky temperature
+  noise.js              kTB, noise figure, ITU-R P.372 external noise, sensitivity, sky temperature
   linkbudget.js         the cascade, margin, max range
   waveforms.js          the Signal card's traces
   audio.js              clips: the modes, fading, auroral buzz, a flare fadeout
-  systems.js            the dated, region-aware preset table and the mode table
-bench/                  run.js, harness.js, tests/, golden.json, smoke.mjs
+  systems.js            the dated, region-tagged preset table and the mode table
+  ground.js             two rays with Fresnel reflection, clutter, and the reach inversions
+  terrain.js            curvature, Fresnel zones, knife-edge diffraction, seeded terrain
+  fading.js             Rayleigh, Rician, shadowing, diversity, and the seeded fade record
+  rng.js                the seeded generators everything reproducible is built on
+bench/                  run.js, harness.js, tests/, golden.json, smoke.mjs, mutate.mjs, audit/
 vendor/katex/           KaTeX 0.16.11 (MIT)
 docs/
   plan.md               the full design: every tab, the phasing, the open decisions

@@ -307,3 +307,8 @@ body.about-mode .workspace { grid-template-columns: minmax(0, 1fr); }
 .sys-table th { color: var(--ink-2); font-weight: 600; border-bottom: 1px solid var(--axis); }
 .sys-table td.num, .sys-table th.num { text-align: right; font-family: var(--mono); font-size: 12px; }
 .sys-table tbody tr:last-child td { border-bottom: none; }
+
+/* Systems tab: where each preset's numbers come from */
+.sys-sources { font-size: 12px; color: var(--ink-2); margin-top: 8px; }
+.sys-sources summary { cursor: pointer; }
+.sys-sources ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.5; }

@@ -86,11 +86,14 @@ export function noiseChecks(check, mark) {
   snrIn('ssb', 8, 12, 'conventional figure for intelligible voice');
   snrIn('am', 8, 12, 'conventional figure for broadcast envelope detection');
   snrIn('fm', 10, 14, 'broadcast FM, including the capture effect');
+  snrIn('nbfm', 10, 14, 'the FM threshold, the same mechanism as broadcast');
   const bwIs = (id, want, source) => check(`${id}: ${want} Hz wide (${source})`, MODES[id].bw, want, 0);
   bwIs('ssb', 2.4e3, 'standard SSB filter');
   bwIs('cw', 500, 'standard narrow CW filter');
   bwIs('am', 10e3, 'broadcast AM channel, one sideband pair');
   bwIs('fm', 200e3, 'broadcast FM channel spacing');
+  // Carson's rule for amateur and land-mobile voice FM: 2 × (±5 kHz deviation + 3 kHz audio)
+  bwIs('nbfm', 2 * (5e3 + 3e3), 'Carson’s rule, ±5 kHz deviation, 3 kHz audio');
   bwIs('q65', 2.5e3, 'WSJT-X decoder bandwidth');
 
   mark('noise: Friis’ cascade');
@@ -291,6 +294,11 @@ export function signalChecks(check, mark) {
     check(`${mode}: traces are finite and in range`, fin(tr.message) && fin(tr.carrier) && fin(tr.air) && Array.from(tr.air).every((v) => Math.abs(v) <= 1.001), true);
     check(`${mode}: has a line explaining what it costs the budget`, typeof W.WHY[mode] === 'string' && W.WHY[mode].length > 20, true);
   }
+  check('the Budget tab’s listen note names the carrier modeClip actually uses', (() => {
+    const c = A.modeClip('am', 44100, { seconds: 1 });
+    let zc = 0; for (let i = 1; i < c.length; i++) if (c[i - 1] < 0 && c[i] >= 0) zc++;
+    return Math.abs(zc - 440) < 3;
+  })(), true);
   check('OFDM is drawn in frequency, not time', W.traces('ofdm').airKind === 'spectrum' && W.traces('ofdm').subcarriers.length === 52, true);
   check('AM’s envelope follows its message', (() => {
     const t = W.traces('am');
@@ -299,7 +307,7 @@ export function signalChecks(check, mark) {
     return hi > 0.9 && lo > 0.5;
   })(), true);
   mark('listening');
-  for (const m of ['am', 'fm', 'ssb', 'ssb-off', 'cw', 'fsk', 'lora12', 'q65']) {
+  for (const m of ['am', 'fm', 'nbfm', 'ssb', 'ssb-off', 'cw', 'fsk', 'lora12', 'q65']) {
     const c = A.modeClip(m, 44100, { seconds: 0.3 });
     check(`${m}: clip is the right length, peaked and silent at both ends`,
       c.length === 13230 && Math.abs(Math.max(...c) - 0.35) < 0.02 && Math.abs(c[0]) < 1e-6 && Math.abs(c[c.length - 1]) < 1e-6, true);

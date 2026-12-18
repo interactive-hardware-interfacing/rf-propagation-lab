@@ -8,12 +8,11 @@
 // stored: the lab computes it from bandwidth, noise figure and required SNR, so a student can see
 // where a data sheet's number comes from instead of taking it on faith.
 
-export const REGIONS = [['us', 'United States'], ['eu', 'Europe'], ['itu3', 'ITU Region 3']];
-
 /** What a mode needs at the detector, in dB. Drawn by core/waveforms.js on the Signal card. */
 export const MODES = {
   am: { name: 'AM, double sideband', snr: 10, bw: 10e3, note: 'envelope detection of broadcast speech and music' },
   fm: { name: 'FM, wideband', snr: 12, bw: 200e3, note: 'broadcast FM; the capture effect needs a few dB over the interferer' },
+  nbfm: { name: 'FM, narrowband (voice)', snr: 12, bw: 16e3, note: 'two-way voice: ±5 kHz deviation and 3 kHz audio, so Carson’s rule gives 16 kHz' },
   ssb: { name: 'SSB (upper sideband)', snr: 10, bw: 2.4e3, note: 'voice; needs the receiver tuned within ~50 Hz' },
   cw: { name: 'CW (on/off keyed)', snr: 0, bw: 500, note: 'a trained ear copies CW at about 0 dB in 500 Hz' },
   fsk: { name: 'FSK', snr: 9, bw: 20e3, note: 'two tones; the classic digital link' },
@@ -50,7 +49,7 @@ export const SYSTEMS = [
   {
     id: 'ham-vhf', name: 'Ham VHF (2 m FM)', region: 'us', checked: 2026,
     f: 146e6, power: 47, gTx: 3, gRx: 0, lineTx: 2, lineRx: 0, d: 30e3,
-    mode: 'fsk', nf: 4, note: '50 W to a repeater. Line of sight, and the repeater is high up on purpose.',
+    mode: 'nbfm', nf: 4, note: '50 W to a repeater. Line of sight, and the repeater is high up on purpose.',
     source: '47 CFR 97.313',
   },
   {
@@ -62,12 +61,9 @@ export const SYSTEMS = [
   {
     id: 'wifi', name: 'Wi-Fi (2.4 GHz)', region: 'us', checked: 2026,
     f: 2.437e9, power: 20, gTx: 2, gRx: 0, lineTx: 0.5, lineRx: 0.5, d: 30,
-    mode: 'ofdmlow', nf: 6, note: 'A 100 mW access point. Same power as LoRa, a thousandth of the range: the bandwidth is the reason.',
+    mode: 'ofdmlow', nf: 6, note: 'A 100 mW access point: within 6 dB of LoRa’s power, and a tiny fraction of its range. The bandwidth and the SNR the mode needs are the reason.',
     source: '47 CFR 15.247',
   },
 ];
 
 export const byId = (id) => SYSTEMS.find((s) => s.id === id) ?? SYSTEMS[0];
-
-/** Presets that belong to a region, with the ones that don't vary kept. */
-export const forRegion = (region) => SYSTEMS.filter((s) => s.region === region || region === 'us');
