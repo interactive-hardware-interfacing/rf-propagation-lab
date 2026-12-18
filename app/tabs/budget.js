@@ -61,10 +61,13 @@ export default {
     this.env = getStr(st, 'bu_e', 'rural', N.ENVIRONMENTS.map((e) => e[0]));
     this.fade = getNum(st, 'bu_fm', 10, 0, 40);
     const c = shell.controlsEl, up = () => shell.update();
-    c.append(select('System', SYSTEMS.map((s) => [s.id, s.name]), this.sys, (v) => { this.preset(v); up(); }));
+    // A preset changes almost every control at once, so the panel is rebuilt from the new values
+    // rather than patched one slider at a time: otherwise the sliders keep showing the old preset
+    // while the readouts show the new one.
+    c.append(select('System', SYSTEMS.map((s) => [s.id, s.name]), this.sys, (v) => { this.preset(v); shell.reload(); }));
     this.note = el('p', { class: 'hint', text: byId(this.sys).note });
     c.append(this.note);
-    c.append(select('Mode', Object.entries(MODES).map(([k, m]) => [k, m.name]), this.mode, (v) => { this.mode = v; this.nfKeep = true; up(); }));
+    c.append(select('Mode', Object.entries(MODES).map(([k, m]) => [k, m.name]), this.mode, (v) => { this.mode = v; up(); }));
     c.append(slider('Transmitter power', this.power, { min: -30, max: 90, step: 1, fmt: (v) => `${(+v).toFixed(0)} dBm  (${fmtEng(10 ** (v / 10) / 1000, 'W')})`, onInput: (v) => { this.power = v; up(); } }));
     c.append(slider('Frequency', this.lf, { min: 5, max: 10.5, step: 0.01, fmt: (v) => fmtEng(10 ** v, 'Hz'), onInput: (v) => { this.lf = v; up(); } }));
     c.append(slider('Distance', this.ld, { min: 0, max: 7.5, step: 0.01, fmt: (v) => fmtDist(10 ** v), onInput: (v) => { this.ld = v; up(); }, hint: 'Both sliders are logarithmic: 100 kHz to 30 GHz, 1 m to 30 000 km.' }));
@@ -83,8 +86,6 @@ export default {
     this.sys = id;
     Object.assign(this, { power: d.power, lineTx: d.lineTx, gTx: d.gTx, gRx: d.gRx, lineRx: d.lineRx, mode: d.mode, nf: d.nf, misc: 0 });
     this.lf = Math.log10(d.f); this.ld = Math.log10(d.d);
-    this.note.textContent = d.note;
-    this.rebuild = true;
   },
 
   p() {

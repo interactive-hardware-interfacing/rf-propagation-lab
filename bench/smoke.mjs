@@ -60,9 +60,16 @@ for (const id of tabs) {
   for (const g of mode === null ? groups : groups.slice(1)) segs.push(...await g.$$('.seg-btn'));
   nSliders += ranges.length; nToggles += segs.length;
   for (const b of segs) { if (!(await b.isVisible())) continue; await b.click(); await settle(); await readoutsOk(`${id} segment`); }
-  for (const s of await page.$$('#controls select')) {
-    if (!(await s.isVisible())) continue;
-    for (const v of await s.$$eval('option', (os) => os.map((o) => o.value))) { await s.selectOption(v); await settle(); await readoutsOk(`${id} select ${v}`); }
+  // re-query by index after every change: a select can rebuild the whole panel (the Budget
+  // tab's System preset does), which leaves any handle taken before it detached
+  const nSelects = (await page.$$('#controls select')).length;
+  for (let si = 0; si < nSelects; si++) {
+    const first = (await page.$$('#controls select'))[si];
+    if (!first || !(await first.isVisible())) continue;
+    for (const v of await first.$$eval('option', (os) => os.map((o) => o.value))) {
+      const s = (await page.$$('#controls select'))[si];
+      await s.selectOption(v); await settle(); await readoutsOk(`${id} select ${v}`);
+    }
   }
   for (const c of await page.$$('#controls input[type=checkbox]')) { if (await c.isVisible()) { await c.click(); await settle(); } }
   for (const b of await page.$$('#controls button.btn')) { if (!(await b.isVisible())) continue; await b.click(); await page.waitForTimeout(400); await readoutsOk(`${id} button`); }
@@ -81,6 +88,36 @@ for (const id of tabs) {
   const u2 = await page.evaluate(() => window.lab.syncUrl());
   if (u1 !== u2) fail(`${id}: URL round trip changed\n  ${u1}\n  ${u2}`);
   console.log(`ok  ${id} (${nSliders} sliders, ${nToggles} toggles${modes.length > 1 ? `, ${modes.length} modes` : ''})`);
+}
+
+// ---- Budget presets: choosing a system must move every control to that system's values.
+// Before this check existed the preset changed the numbers but left the sliders and the Mode
+// menu showing the previous system, and the sweep above (which only reads the readouts) passed.
+{
+  const { SYSTEMS, MODES } = await import('../core/systems.js');
+  await page.goto(`${base}?tab=budget`, { waitUntil: 'networkidle' });
+  for (const sys of SYSTEMS) {
+    await page.selectOption('#controls select >> nth=0', sys.id); await settle();
+    const shown = await page.evaluate(() => {
+      const out = {};
+      for (const c of document.querySelectorAll('#controls .ctl')) {
+        const name = c.querySelector('label, .ctl-label')?.textContent;
+        const sel = c.querySelector('select');
+        out[name] = sel ? sel.value : c.querySelector('input[type=range]')?.value;
+      }
+      return out;
+    });
+    const want = { System: sys.id, Mode: sys.mode, 'Transmitter power': sys.power, 'Antenna gain, transmitter': sys.gTx, 'Antenna gain, receiver': sys.gRx, 'Receiver noise figure': sys.nf };
+    for (const [k, v] of Object.entries(want)) {
+      const got = shown[k];
+      if (typeof v === 'number' ? Math.abs(+got - v) > 1e-9 : got !== v) fail(`budget preset ${sys.id}: ${k} shows ${got}, preset says ${v}`);
+    }
+    if (Math.abs(+shown.Frequency - Math.log10(sys.f)) > 0.006) fail(`budget preset ${sys.id}: frequency slider at ${shown.Frequency}`);
+    if (Math.abs(+shown.Distance - Math.log10(sys.d)) > 0.006) fail(`budget preset ${sys.id}: distance slider at ${shown.Distance}`);
+    const mode = await page.textContent('.signal-props');
+    if (!mode.includes(MODES[sys.mode].note)) fail(`budget preset ${sys.id}: Signal card still shows another mode`);
+  }
+  console.log('ok  Budget presets drive every control');
 }
 
 // ---- exports: both buttons download a file whose name carries the semester tag

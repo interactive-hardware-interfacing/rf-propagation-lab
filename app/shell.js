@@ -276,6 +276,8 @@ export class Shell {
     if (!this.tab) return;
     const st = this.tab.getState(), out = { tab: this.tab.id };
     for (const [k, v] of Object.entries(st)) out[k] = String(v);
+    // the Simple / Full choice lives in the shell, not in the tab's getState(); keep it
+    if (this.tab.models) out[`${this.tab.prefix}_mdl`] = this.model;
     this.state = out;
     this.select(this.tab.id);
   }
