@@ -9,6 +9,7 @@ import { K_DBM_HZ, T0 } from '../core/noise.js';
 import { MODES } from '../core/systems.js';
 import * as T from '../core/terrain.js';
 import * as G from '../core/ground.js';
+import * as A from '../core/atmospheric.js';
 
 const S = String.raw;
 
@@ -63,6 +64,19 @@ export const INFO = {
         [[S`v`, 'Fresnel–Kirchhoff diffraction parameter, dimensionless'], [S`h`, 'height of the edge above the ray, positive when it blocks'], [S`F_1`, 'first Fresnel radius at the edge'], [S`J(v)`, 'diffraction loss in dB, added to free-space loss']]],
     ],
     look: ['On flat ground at 100 km the simple model loses nothing and the full model loses plenty. All of the difference is the bulge, and d₁d₂/2kR accounts for every metre of it.', 'Raise the mast until the loss reads 6 dB: that is the ray exactly grazing the top of the hill.', 'A lower frequency has a fatter Fresnel zone, so it needs more clearance, not less — the opposite of most people’s intuition.', 'Switch to sub-refractive, k = 0.8, and watch a comfortable path close up. This is why microwave links fail on hot afternoons rather than in storms.'],
+  },
+  atmos: {
+    what: 'The noise of the world’s thunderstorms, which below 30 MHz the ionosphere carries thousands of kilometres. Three cards: the noise against frequency at one site, season and time of day, with the band it stays inside 80 % of the hours; the same noise through the day in every season; and seven sites side by side at the same hour.',
+    how: `ITU-R P.372 gives atmospheric noise as world maps of its median at 1 MHz for each of six 4-hour blocks of local time in each of four seasons, with curves for how it changes with frequency and how far it strays from the median. The lab uses the numerical representation of those maps and curves that the ITU-R Study Group 3 software uses — Fourier series fitted by Lucas and Harper (NBS Technical Note 318, 1965) to the CCIR Report 322 measurements — ported from that software and reading coefficients extracted from its data files. Each time block is shown as P.372’s figures show it, without the hour-by-hour interpolation the ITU software adds. The ${A.SITES.length} sites are presets: one in the Congo basin, one on Svalbard, and five radio observatories. The medians of atmospheric, man-made and galactic noise are added as powers, as the Noise tab adds man-made and galactic noise; the decile band drawn is the atmospheric noise’s own.`,
+    eqs: [
+      ['What the deciles mean', S`P\left(F_a > F_{am} + D_u\right) = 10\%, \qquad P\left(F_a > F_{am} - D_l\right) = 90\%`,
+        'Within one season and one 4-hour block, the noise varies from hour to hour and night to night. The median is the middle of that spread; the upper decile is the level exceeded one hour in ten, which is what a link that must work 90 % of the time has to be built for.',
+        [[S`F_a`, 'the external noise figure in a given hour, dB above kT₀B'], [S`F_{am}`, 'its median over the season and time block'], [S`D_u,\ D_l`, 'upper and lower decile ratios, dB']]],
+      ['Adding the three sources', S`F_a = 10\log_{10}\left(10^{F_{atm}/10} + 10^{F_{man}/10} + 10^{F_{gal}/10}\right)`,
+        'Noise powers add, so the loudest source sets the total and the others barely move it. At night at 2 MHz the atmospheric term is usually tens of dB above the others, which is why the man-made environment hardly matters there.',
+        [[S`F_a`, 'the total external noise figure, dB above kT₀B'], [S`F_{atm},\ F_{man},\ F_{gal}`, 'the medians of atmospheric, man-made and galactic noise, dB above kT₀B']]],
+    ],
+    look: ['At night on the lower HF bands the lightning is tens of dB above the man-made noise, even in a city: the quiet-zone question in the try-this list turns on that.', 'Summer nights are loudest in the northern hemisphere and winter nights in the southern hemisphere, in the same calendar months.', 'The decile band is widest where the noise is weakest: a quiet daytime band can still have loud hours, from storms nearer than usual.', 'Above about 20 MHz the lightning falls below galactic noise almost everywhere, and the band is quiet enough for the receiver to matter again.'],
   },
   freespace: {
     what: 'The baseline the rest of the Path group is measured against, and an answer to the question everyone asks about Friis: if nothing out there absorbs anything, why does a higher frequency cost more? The first card is the familiar 20 dB per decade of distance. The second draws received power against frequency three times over — fixed gain at both ends, a dish at one end, dishes at both — and the slope comes out negative, flat and positive. The third gives the reason in square metres.',
@@ -200,7 +214,7 @@ const GENERAL = [
       'A single knife edge describes one sharp isolated obstacle. With several significant edges it under-reads; deep in the shadow, past about v = 5, the edge\u2019s own shape and everything scattering in from the sides matter more than the model does.',
       'Diffraction round the Earth itself is smooth-sphere, not knife-edge, and a sphere diffracts far more than a ridge of the same height. Beyond the horizon this lab is optimistic, and past a few hundred kilometres nothing reaches by diffraction at all.',
       'P.372’s man-made noise lines were fitted between 0.3 and 250 MHz. Above that the lab extrapolates them, and never lets the antenna temperature fall below 290 K (Fₐ = 0 dB), because a terrestrial antenna sees warm ground over much of its pattern. A dish pointed at cold sky is quieter than that; above about 10 GHz water vapour makes the sky noisier again. Neither is modelled.',
-      'Atmospheric noise from lightning, which dominates much of MF and HF at night and in the tropics, is not modelled, and nor is the ionosphere shielding galactic noise below its critical frequency. Both make the floor below about 10 MHz more variable than the median shown here.',
+      'Atmospheric noise from lightning has its own tab, but it is not in the Budget, Noise or Systems floors, which would need a site, season and hour to include it; those tabs say how much it could add at their frequency. The ionosphere shielding galactic noise below its critical frequency is not modelled anywhere.',
       'Selection diversity assumes the branches fade independently, which is the most optimistic assumption in the lab. Real branches are correlated and buy less.',
     ],
   },

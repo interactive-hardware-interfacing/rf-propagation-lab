@@ -15,6 +15,7 @@ independent route to the same answer and the one that settles where a feedline l
 Usage:  python3 -I bench/audit/ref.py bench/audit/lab.json
 """
 import json
+import os
 import sys
 
 import numpy as np
@@ -336,6 +337,75 @@ def audit_boundaries(rows):
                 cmp(f"anchor loss at {r['f']:g} is 20log10(2)", fspl(r['v'], r['f']), 20 * np.log10(2), 1e-9)
 
 
+# ---------------------------------------------------------------------------- atmospheric noise
+# The ITU-R SG3 P372 calculation (GetFamParameters in P372/Src/P372/Noise.c), re-derived here as
+# array algebra rather than ported loop by loop: the map is two matrix products of sine
+# harmonics, the frequency and decile curves are np.polyval. The coefficients come from the dump
+# (the lab's vendored copy); set ITU_P372_DATA to the ITU's P372/Data folder and they are first
+# checked against the ITU's own text files, read by a parser written for this file.
+ITU_SAMPLE = dict(lat=40.0, lon=165.0, season='djf', block=0, f=1e6, fa=60.732650, du=10.600910, dl=8.277667)
+ITU_SKIP = 1 + 400 + 181 + 84 + 114 + 175 + 114 + 155 + 202 + 138
+SEASON_MONTH = {'djf': 1, 'mam': 4, 'jja': 7, 'son': 10}
+
+
+def itu_arrays(data_dir, month):
+    words = []
+    with open(os.path.join(data_dir, f'COEFF{month:02d}W.txt')) as fh:
+        lines = fh.read().splitlines()[ITU_SKIP:]
+    sizes = {'fakp': 2784, 'fakabp': 12, 'dud': 300, 'fam': 168}
+    out, i = {}, 0
+    for name, n in sizes.items():
+        assert lines[i].strip().startswith(name), lines[i]
+        i += 1
+        words = []
+        while len(words) < n:
+            words += lines[i].split()
+            i += 1
+        out[name] = np.array([float(w) for w in words])
+    return out
+
+
+def atmos_ref(C, lat, lon, block, f):
+    fakp = np.asarray(C['fakp']).reshape(6, 16, 29)[block]
+    fakabp = np.asarray(C['fakabp']).reshape(6, 2)[block]
+    dud = np.asarray(C['dud']).reshape(5, 12, 5)
+    fam = np.asarray(C['fam']).reshape(12, 14)
+    rlat, rlng = np.radians(lat), np.radians(lon)
+    q = (rlng % (2 * np.pi)) / 2
+    zz = np.sin(np.arange(1, 16) * q) @ fakp[:15] + fakp[15]
+    q2 = rlat + np.pi / 2
+    fam1 = np.sin(np.arange(1, 30) * q2) @ zz + fakabp[0] + fakabp[1] * q2
+    row = block + 6 if rlat < 0 else block
+    mhz = f / 1e6
+    u0, u = -0.75, (8 * 2 ** np.log10(mhz) - 11) / 4
+    pz0, px0 = np.polyval(fam[row, :7], u0), np.polyval(fam[row, 7:], u0)
+    cz = fam1 * (2 - pz0) - px0
+    fa = cz * np.polyval(fam[row, :7], u) + np.polyval(fam[row, 7:], u)
+    x = np.log10(min(mhz, 20.0))
+    v = [np.polyval(dud[j, row], 1.0 if (j == 4 and mhz > 10) else x) for j in range(5)]
+    return dict(fam1=fam1, fa=fa, du=v[0], dl=v[1], sigmaDu=v[2], sigmaDl=v[3], sigmaFam=v[4])
+
+
+def audit_atmos(d):
+    coeff = d['coeff']
+    data_dir = os.environ.get('ITU_P372_DATA')
+    if data_dir:
+        for season, month in SEASON_MONTH.items():
+            itu = itu_arrays(data_dir, month)
+            for name, arr in itu.items():
+                cmp(f'vendored {season} {name} equals the ITU file', float(np.max(np.abs(np.asarray(coeff[season][name]) - arr))), 0.0, 0.0)
+    else:
+        print('  (ITU_P372_DATA not set: vendored coefficients not re-read from the ITU files)')
+    smp = atmos_ref(coeff[ITU_SAMPLE['season']], ITU_SAMPLE['lat'], ITU_SAMPLE['lon'], ITU_SAMPLE['block'], ITU_SAMPLE['f'])
+    for k in ('fa', 'du', 'dl'):
+        cmp(f'reference reproduces the ITU sample {k}', smp[k], ITU_SAMPLE[k], 1e-6, rel=False)
+    for r in d['rows']:
+        ref = atmos_ref(coeff[r['season']], r['lat'], r['lon'], r['block'], r['f'])
+        tag = f"atmos {r['season']} b{r['block']} {r['lat']:.2f},{r['lon']:.2f} {r['f']:.4g}"
+        for k in ('fam1', 'fa', 'du', 'dl', 'sigmaFam', 'sigmaDu', 'sigmaDl'):
+            cmp(f'{tag} {k}', r[k], ref[k], 1e-9, rel=False)
+
+
 def main():
     lab = json.load(open(sys.argv[1]))
     audit_pathloss(lab['pathloss'])
@@ -349,6 +419,7 @@ def main():
     audit_clutter(lab['clutter'])
     audit_fading(lab['fading'])
     audit_boundaries(lab['boundaries'])
+    audit_atmos(lab['atmos'])
     print(f"{checks} independent checks, {len(fails)} disagreed")
     for name, got, want, diff, rel in fails:
         r = '' if np.isnan(rel) else f"  ({rel * 100:+.3g} %)"

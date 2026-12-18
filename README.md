@@ -35,6 +35,7 @@ Every tab adds or explains **one term**.
 | --- | --- | --- | --- |
 | Link | **Budget** | The whole cascade as a waterfall, the range it implies, and a Signal card showing what the carrier carries and where the bandwidth and required SNR come from. | **done** |
 | Link | **Noise** | kTB and noise figure; the external noise that takes over below 30 MHz; Friis' formula as the decision of where to put the preamp; and every mode placed on the 10 log B floor by the SNR it needs. | **done** |
+| Link | **Lightning** | Atmospheric noise from the world's thunderstorms, from ITU-R P.372's maps: against frequency with its 10–90 % band, through the day in every season, and seven sites side by side (the Congo basin, Svalbard, and five radio observatories). | **done** |
 | Path | **Free space** | FSPL against distance; received power against frequency for fixed gain, one dish and two dishes; and effective aperture in square metres, which is where the frequency term actually comes from. | **done** |
 | Path | **Ground** | Two-ray interference with real Fresnel reflection coefficients, the breakpoint and the 40 dB/decade beyond it, loss against receiver height, and the fitted exponent and shadowing spread that measurement gives instead. | **done** |
 | Path | **Terrain** | The path profile with the Earth's bulge added to the ground, clearance as a fraction of the first Fresnel zone, knife-edge diffraction, and what another metre of mast buys. Seeded synthetic terrain, selectable refraction. | **done** |
@@ -83,6 +84,7 @@ For the smoke test: `npm install --no-save playwright && npx playwright install 
 | `rf.js` | Free-space loss against the textbook 32.45 dB constant and against the km/MHz form; the 6 dB an octave of distance or frequency costs; aperture falling as 1/f² at fixed gain while a fixed dish gains 6 dB an octave, and the two cancelling; kT₀ = −174 dBm/Hz; **LoRa SF12 landing on the data sheet's −137 dBm** and Wi-Fi's floor sitting the expected 5–10 dB under its spec minimum; external noise dominating on HF and not at 915 MHz; the cascade summing to its own terms; feedline loss costing more at the receiver than the transmitter; range halving for 6 dB; every preset carrying its region and checked year; the Signal card's traces and every audio clip |
 | `about.js` | Every About equation parses in KaTeX strict mode with an explanation and its symbols; every tab has an entry; the numbers the text quotes are the code's |
 | `app.js` | Link sanitizing (hostile notes, unknown keys, prototype pollution), URL helpers, CSV and export names, themes and contrast, issue forms, the tab contract, no innerHTML in `app/`, the page skeleton |
+| `atmos.js` | The port of the ITU's atmospheric-noise code against the sample output that code documents (to 1e-6 dB), the size of every coefficient array, and what P.372 says the noise does: falls with frequency, is below galactic noise by 30 MHz, is louder at night, in the tropics and in local summer, and holds its decile curves past where P.372's figures end |
 | `tabs.js` | The tabs themselves, under a minimal fake DOM: every tab from its defaults, share-link round trips, Budget presets, the Fading record against its channel, Systems reach against the core inversions, the Ground conductor case, theme-aware colours, and golden's defaults against the tabs' own compute |
 | `golden.js` | The numbers the tabs show at their defaults, frozen in `bench/golden.json` (`npm run freeze` to update, with the reason in the commit). A change detector, never a correctness claim |
 
@@ -120,7 +122,10 @@ rather than noise figures, which is the independent route to the same answer.
 
 It covers free space, noise, Friis' cascade, the link budget, the
 path profile, knife-edge diffraction, two-ray interference, Fresnel reflection coefficients,
-clutter fitting and all four fading distributions. It needs Python with NumPy and SciPy, so it
+clutter fitting, all four fading distributions and the atmospheric-noise maps. The last
+is rebuilt as array algebra from the coefficients, and its coefficients are checked against the
+ITU's own data files when `ITU_P372_DATA` points at them (they are in the ITU-R Study Group 3
+repository below, not in this one). It needs Python with NumPy and SciPy, so it
 is not part of `npm test`; run it when the physics changes.
 
 `npm run smoke` drives headless Chromium: every slider to both ends, every select and button,
@@ -153,7 +158,9 @@ core/                   the numerics, no DOM: everything runs under node in the 
   terrain.js            curvature, Fresnel zones, knife-edge diffraction, seeded terrain
   fading.js             Rayleigh, Rician, shadowing, diversity, and the seeded fade record
   rng.js                the seeded generators everything reproducible is built on
-bench/                  run.js, harness.js, tests/, golden.json, smoke.mjs, mutate.mjs, audit/
+  atmospheric.js        ITU-R P.372 atmospheric noise: the 1 MHz maps, frequency and decile curves, the sites
+  p372atmos.js          the ITU coefficients, generated by bench/tools/extract_p372_atmos.py; do not edit
+bench/                  run.js, harness.js, tests/, golden.json, smoke.mjs, mutate.mjs, audit/, tools/
 vendor/katex/           KaTeX 0.16.11 (MIT)
 docs/
   plan.md               the full design: every tab, the phasing, the open decisions
@@ -171,3 +178,8 @@ real station use Radio Mobile, Splat! or VOACAP.
 ## License
 
 GPL-2.0 (see `LICENSE`), as for the other repositories in this organization.
+
+`core/p372atmos.js` holds coefficients extracted from the ITU-R Study Group 3 HF software
+(<https://github.com/ITU-R-Study-Group-3/ITU-R-HF>, `P372/Data`), and `core/atmospheric.js` is a
+port of its `GetFamParameters()`. That software is published for use "free from any copyright
+assertions", provided as is and without warranty; see its README.

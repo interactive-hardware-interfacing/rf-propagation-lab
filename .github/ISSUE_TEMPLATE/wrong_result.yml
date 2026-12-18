@@ -16,6 +16,7 @@ body:
       options:
         - Budget
         - Noise
+        - Lightning
         - Free space
         - Ground
         - Terrain

@@ -14,6 +14,7 @@ import * as N from '../../core/noise.js';
 import * as W from '../../core/waveforms.js';
 import { modeClip } from '../../core/audio.js';
 import { SYSTEMS, MODES, byId } from '../../core/systems.js';
+import { presetSpan } from '../../core/atmospheric.js';
 import { nearField } from '../../core/pathloss.js';
 import { logspace } from '../../core/num.js';
 import { sampleRate } from '../audio.js';
@@ -230,6 +231,8 @@ export default {
     );
     if (!b.closes) out.push({ warn: `The link does not close: it is ${(this.fade - b.margin).toFixed(1)} dB short of sensitivity plus the fade margin.` });
     else if (b.margin < this.fade + 3) out.push({ warn: 'Only just closing. A passing truck or a wet tree would take it down.' });
+    const span = p.f <= 30e6 ? presetSpan(p.f) : null;
+    if (span && span.hi.fa > b.floor.fa - 3) out.push({ warn: `The noise floor here has no atmospheric noise in it. At ${fmtEng(p.f, 'Hz')} lightning\u2019s median runs from ${span.lo.fa.toFixed(0)} to ${span.hi.fa.toFixed(0)} dB above kT\u2080B across the Lightning tab\u2019s sites and hours, against ${b.floor.fa.toFixed(0)} dB counted here, so on a bad night this margin is optimistic by up to ${Math.max(0, 10 * Math.log10(10 ** (span.hi.fa / 10) + 10 ** (b.floor.fa / 10)) - b.floor.fa).toFixed(0)} dB.` });
     if (b.floor.externalDominates && this.nf > 3) out.push({ warn: `At ${fmtEng(p.f, 'Hz')} the noise arriving at the antenna is ${(b.floor.fa - this.nf).toFixed(0)} dB above the receiver’s own. A better receiver would change nothing here — and neither would a better feedline, since it takes the signal and the noise down together.` });
     if (p.d < nearField(p.f)) out.push({ warn: `At ${fmtEng(p.f, 'Hz')} the near field reaches out to ${fmtDist(nearField(p.f))}, and this link is shorter than that. Free-space loss is not defined here \u2014 the figure above is the formula evaluated outside its domain.` });
     if (this.ld > 5.2) out.push({ warn: 'Past the radio horizon, free-space loss is the wrong model: nothing goes that far in a straight line. The Terrain and Skywave tabs take it from here.' });

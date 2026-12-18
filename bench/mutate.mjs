@@ -76,6 +76,15 @@ const MUTATIONS = [
   ['core/systems.js', 'Wi-Fi robust rate needs 3 dB more SNR than it does', "ofdmlow: { name: 'OFDM, BPSK 1/2', snr: 5", "ofdmlow: { name: 'OFDM, BPSK 1/2', snr: 8"],
   ['core/systems.js', 'a preset loses 10 dB of transmitter power', "id: 'lora', name: 'LoRa (915 MHz)', region: 'us', checked: 2026,\n    f: 915e6, power: 14", "id: 'lora', name: 'LoRa (915 MHz)', region: 'us', checked: 2026,\n    f: 915e6, power: 4"],
 
+  ['core/atmospheric.js', 'southern sites read the northern frequency curves', 'const row = rlat < 0 ? block + 6 : block;', 'const row = block;'],
+  ['core/atmospheric.js', 'longitude series taken over the full east longitude, not half of it', 'let q = rlng < 0 ? (rlng + 2 * Math.PI) / 2 : rlng / 2;', 'let q = rlng < 0 ? rlng + 2 * Math.PI : rlng;'],
+  ['core/atmospheric.js', 'map loses its linear normalisation term', 'C.fakabp[2 * block] + C.fakabp[2 * block + 1] * q', 'C.fakabp[2 * block]'],
+  ['core/atmospheric.js', 'frequency variable u off by a factor', '(8 * 2 ** Math.log10(mhz) - 11) / 4', '(8 * 2 ** Math.log10(mhz) - 11) / 2'],
+  ['core/atmospheric.js', 'decile curves not held at 20 MHz', 'Math.log10(Math.min(mhz, 20))', 'Math.log10(mhz)'],
+  ['core/atmospheric.js', 'time blocks read one block late', 'C.fakp[16 * 29 * block + 29 * j + k]', 'C.fakp[16 * 29 * ((block + 1) % 6) + 29 * j + k]'],
+  ['app/tabs/atmos.js', 'the decile band drawn inverted where the ITU fit dips below zero', 'this.atmHi = sweep.map((s) => s.fa + Math.max(0, s.du));', 'this.atmHi = sweep.map((s) => s.fa + s.du);'],
+  ['app/tabs/atmos.js', 'lightning left out of the total', 'this.total = Math.max(dbSum(this.other, this.a.fa), N.FA_FLOOR_DB);', 'this.total = Math.max(this.other, N.FA_FLOOR_DB);'],
+
   // The tab layer. These put back, one at a time, the bugs a review found in app/tabs/ that no
   // check could see while the bench only ran core/ (bench/tests/tabs.js runs the real tabs).
   ['app/tabs/budget.js', 'a preset changes the numbers but not the controls', 'this.preset(v); shell.reload(); }));', 'this.preset(v); up(); }));'],

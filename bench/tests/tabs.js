@@ -103,6 +103,49 @@ export function tabChecks(check, mark) {
     check('horizontal: it is the textbook case and says so', h.some((r) => r.warn && r.warn.includes('textbook two-ray model, Γ = −1')), true);
   }
 
+  mark('tabs: Lightning');
+  {
+    // tabs are singletons: take what each run computed before the next run overwrites it
+    const at = (st) => {
+      const t = runTab(tab('atmos'), st).tab;
+      return { ...t, a: { ...t.a }, setBy: [...t.setBy], atmHi: [...t.atmHi], atmMed: [...t.atmMed], atmLo: [...t.atmLo], sites: [...t.sites], readouts: (() => { const r = t.readouts(); return () => r; })() };
+    };
+    const t = at({});
+    check('the total is at least each of its parts', t.total >= Math.max(t.a.fa, t.other) - 1e-9, true);
+    check('…and no more than 4.8 dB above the largest (three equal powers)', t.total - Math.max(t.a.fa, t.other) <= 10 * Math.log10(3) + 1e-9, true);
+    // the ITU Dᵤ fit dips just below zero at 10 kHz in Dec–Feb, 08–12 local: check there, not only at the defaults
+    for (const st of [{}, { at_se: 'djf', at_tb: '2' }, { at_s: 'parkes', at_se: 'jja', at_tb: '2' }]) {
+      const b = at(st);
+      check(`the decile band is never drawn inverted (${JSON.stringify(st)})`, b.atmHi.every((v, i) => v >= b.atmMed[i] && b.atmLo[i] <= b.atmMed[i]), true);
+    }
+    check('the readout floor is the one the Noise tab would give for that Fₐ', t.floor, (t.floorNoAtmos - 10 * Math.log10(10 ** (t.other / 10) - 1 + 10 ** (t.nf / 10)) + 10 * Math.log10(10 ** (t.total / 10) - 1 + 10 ** (t.nf / 10))), 1e-12);
+    check('every site appears on the third card', t.sites.length, 7, 0);
+    // the try-this prompts have to lead somewhere true
+    const night = { at_tb: '5', at_m: 'ssb' };
+    const zoneQuiet = at({ ...night, at_s: 'greenbank', at_se: 'jja', at_f: String(Math.log10(3.5e6)), at_e: 'quiet' });
+    const zoneCity = at({ ...night, at_s: 'greenbank', at_se: 'jja', at_f: String(Math.log10(3.5e6)), at_e: 'city' });
+    check('a summer night at 3.5 MHz: the quiet zone buys under 1 dB', zoneCity.total - zoneQuiet.total < 1, true);
+    check('…because lightning is the largest term there', zoneQuiet.setBy[0] === 'atmospheric noise', true);
+    check('…and the two runs really were different settings', zoneCity.other - zoneQuiet.other > 15, true);
+    const congo = at({ ...night, at_s: 'congo', at_se: 'jja', at_f: String(Math.log10(7e6)), at_nf: '10' });
+    const congo7 = at({ ...night, at_s: 'congo', at_se: 'jja', at_f: String(Math.log10(7e6)), at_nf: '7' });
+    check('at Kisangani at night, 3 dB of receiver noise figure moves the floor by under 0.1 dB', Math.abs(congo.floor - congo7.floor) < 0.1, true);
+    check('…while the data-sheet floor moves by the full 3 dB', congo.floorSheet - congo7.floorSheet, 3, { abs: 1e-9 });
+    const parkes = at({ ...night, at_s: 'parkes', at_se: 'djf', at_f: String(Math.log10(1.8e6)) });
+    const jodrell = at({ ...night, at_s: 'jodrell', at_se: 'djf', at_f: String(Math.log10(1.8e6)) });
+    check('in Dec–Feb, Parkes’ summer night is louder than Jodrell Bank’s winter one', parkes.a.fa > jodrell.a.fa + 5, true);
+    check('the southern-hemisphere note shows for Parkes', parkes.readouts().some((r) => r.warn && r.warn.includes('southern-hemisphere')), true);
+  }
+  {
+    // the Noise and Budget tabs point at this one where lightning could matter
+    const n = runTab(tab('noise'), { no_f: String(Math.log10(3.5e6)) }).readouts;
+    check('Noise at 3.5 MHz says its floor leaves out lightning', n.some((r) => r.warn && r.warn.includes('Lightning tab')), true);
+    const b = runTab(tab('budget'), { bu_f: String(Math.log10(3.5e6)) }).readouts;
+    check('Budget at 3.5 MHz says the same', b.some((r) => r.warn && r.warn.includes('Lightning tab')), true);
+    const w = runTab(tab('budget'), { bu_sys: 'wifi', bu_f: String(Math.log10(2.437e9)) }).readouts;
+    check('…and at 2.4 GHz neither says anything about it', !w.some((r) => r.warn && r.warn.includes('Lightning tab')), true);
+  }
+
   mark('tabs: plots follow the theme');
   {
     const t = runTab(tab('noise')).tab;

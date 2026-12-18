@@ -17,6 +17,7 @@
 // every data sheet quotes, kT0B + NF, and in a city at 3 MHz it is over 50 dB optimistic.
 
 import * as N from '../../core/noise.js';
+import { presetSpan } from '../../core/atmospheric.js';
 import { MODES } from '../../core/systems.js';
 import { logspace } from '../../core/num.js';
 import { slider, select, segmented } from '../ui.js';
@@ -242,8 +243,9 @@ export default {
     if (p.f > N.P372_BAND[1]) {
       out.push({ warn: `P.372\u2019s man-made noise lines were fitted up to 250 MHz. Above that the lab extrapolates them and never lets the antenna temperature fall below 290 K (F\u2090 = 0 dB), since an antenna near the ground sees warm ground. A dish pointed at cold sky would be quieter than this; neither that nor the water-vapour noise above 10 GHz is modelled.` });
     }
-    if (p.f < 10e6) {
-      out.push({ warn: `Below about 10 MHz the median shown here leaves out atmospheric noise from lightning, which often dominates at night, and${p.env === 'galactic' ? ' includes galactic noise the ionosphere would mostly turn back' : ' ignores the ionosphere turning back galactic noise'}. Real floors here swing by tens of dB with the hour and season.` });
+    const span = p.f <= 30e6 ? presetSpan(p.f) : null;
+    if (span && span.hi.fa > this.fa - 3) {
+      out.push({ warn: `This floor leaves out atmospheric noise from lightning. At ${fmtEng(p.f, 'Hz')} its median runs from ${span.lo.fa.toFixed(0)} dB to ${span.hi.fa.toFixed(0)} dB across the Lightning tab\u2019s sites, seasons and hours, against ${this.fa.toFixed(0)} dB counted here. The Lightning tab has it.` });
     }
     if (c.full.externalDominates) {
       out.push({ warn: `At ${fmtEng(p.f, 'Hz')} the noise arriving at the antenna is ${(this.fa - c.c.nf).toFixed(0)} dB above the receiver’s own. Moving the preamp, or buying a quieter one, changes the floor by ${(radio.full.dBm - mast.full.dBm).toFixed(2)} dB — a better antenna or a quieter site is the only thing that helps here.` });

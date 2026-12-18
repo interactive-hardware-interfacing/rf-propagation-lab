@@ -11,8 +11,11 @@ import * as T from '../../core/terrain.js';
 import * as G from '../../core/ground.js';
 import * as F from '../../core/fading.js';
 import { SYSTEMS, MODES } from '../../core/systems.js';
+import * as AT from '../../core/atmospheric.js';
+import { P372_ATMOS } from '../../core/p372atmos.js';
+import { mulberry32 } from '../../core/rng.js';
 
-const out = { pathloss: [], noise: [], chain: [], budget: [], terrain: [], knife: [], tworay: [], reflection: [], clutter: [], fading: [], boundaries: [] };
+const out = { pathloss: [], noise: [], chain: [], budget: [], terrain: [], knife: [], tworay: [], reflection: [], clutter: [], fading: [], boundaries: [], atmos: { coeff: P372_ATMOS, rows: [] } };
 
 for (const [d, f] of [[1e3, 1e6], [1e4, 9e8], [3.844e8, 1.296e9], [1, 1e10]]) {
   out.pathloss.push({ d, f, fspl: P.fspl(d, f), aperture_iso: P.aperture(1, f), range140: P.rangeForLoss(140, f) });
@@ -97,5 +100,20 @@ for (const f of [1e5, 1e6, 1e7, 4.77e7, 1e8, 9e8, 1e10]) {
   out.boundaries.push({ kind: 'refDistance', f, v: G.referenceDistance(f) });
 }
 for (const [D, f] of [[1.2, 2.4e9], [30, 1e11], [30, 1e9], [0.05, 1e11]]) out.boundaries.push({ kind: 'farField', D, f, v: P.farField(D, f) });
+
+// atmospheric noise: every preset site, season, block and a spread of frequencies, then random
+// points on the globe so the map is checked away from the presets too. The coefficients go in
+// the dump so ref.py can re-read them; ref.py checks them against the ITU's own files when given.
+const atmRow = (lat, lon, season, block, f) => ({ lat, lon, season, block, f, ...AT.atmosphericNoise({ lat, lon, season, block, f }) });
+for (const site of AT.SITES) for (const [season] of AT.SEASONS) for (let block = 0; block < 6; block++) {
+  for (const f of [1e4, 1e5, 5e5, 1e6, 3.5e6, 7e6, 14e6, 25e6, 30e6]) out.atmos.rows.push(atmRow(site.lat, site.lon, season, block, f));
+}
+{
+  const r = mulberry32(372);
+  for (let i = 0; i < 200; i++) {
+    const lat = -89 + 178 * r(), lon = -180 + 360 * r(), f = 10 ** (4 + (Math.log10(3e7) - 4) * r());
+    out.atmos.rows.push(atmRow(lat, lon, AT.SEASONS[i % 4][0], i % 6, f));
+  }
+}
 
 process.stdout.write(JSON.stringify(out, null, 1));
